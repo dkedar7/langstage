@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.14.5 — 2026-12-05
+
+### Fixed
+- **An upload never writes outside the workspace** (gh #253). `POST /api/files/upload`
+  with `unique=true` and a destination that resolves to the workspace root (for example
+  `path=x/` with the filename `..`) wrote the bytes to `<workspace> (1)` in the workspace's
+  parent directory, then answered 400 with the server's absolute paths. A destination that
+  is the workspace root or an existing directory is now refused (`Path is a directory`)
+  before anything is written, with or without `unique`, and every numbered copy is checked
+  against the workspace boundary, not just the first name.
+
 ## 0.14.4 — 2026-11-26
 
 ### Fixed
