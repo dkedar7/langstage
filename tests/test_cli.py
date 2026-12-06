@@ -452,8 +452,11 @@ def test_chat_json_paused_turn_reports_outcome_and_interrupt(tmp_path):
     payload = json.loads(result.stdout)
     assert payload["outcome"] == "interrupted"
     assert payload["error"] is None  # a pause is not an error
-    assert payload["interrupt"]["action_requests"] == [_ASK_USER]
-    assert payload["interrupt"]["review_configs"] == []
+    # core 1.0.72 gives the demo approval the HITLRequest shape (name + review_configs,
+    # core gh #262); the request's own keys are the same either way.
+    (request,) = payload["interrupt"]["action_requests"]
+    assert {k: request[k] for k in _ASK_USER} == _ASK_USER
+    assert isinstance(payload["interrupt"]["review_configs"], list)
     assert payload["interrupt"]["allowed_decisions"] == ["respond", "approve"]
     # the existing keys stay, so scripts reading them don't break
     assert payload["content"] == "" and payload["tool_calls"] == []
