@@ -343,6 +343,11 @@ class FileManager:
         the chat).
         """
         target = self._resolve_path(path)
+        # A destination that is a directory, the workspace root included (``x/..``), is
+        # refused before anything is written. With ``unique=True`` the numbered copy of
+        # the root was a sibling of the workspace, outside it (gh #253).
+        if target == self.workspace or target.is_dir():
+            raise IsADirectoryError(f"Path is a directory: {path}")
         self._check_parents_are_dirs(target)
         target.parent.mkdir(parents=True, exist_ok=True)
         if not unique:
@@ -351,6 +356,9 @@ class FileManager:
         stem, suffix = _split_name(target.name)
         for n in range(_MAX_UNIQUE_TRIES):
             candidate = target if n == 0 else target.with_name(f"{stem} ({n}){suffix}")
+            if not candidate.is_relative_to(self.workspace):
+                # Every name tried must stay inside the workspace, not just the first.
+                raise ValueError(f"Path escapes workspace: {path}")
             try:
                 # "x" creates exclusively, so a file that appears between the check
                 # and the write is never overwritten.
