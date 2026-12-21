@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.6 — 2026-12-21
+
+### Fixed
+- **A later canvas report goes after the earlier one, even when the model reuses tool-call
+  ids** (gh #258). The #218 order fix remembered where each of a message's parallel canvas
+  calls had landed, keyed by the message's tool-call ids alone. Those ids only have to be
+  unique within one message, so a model that numbers them the same way every turn (`c0`,
+  `c1`, ...) put a later report's section heading inside an earlier report. The batch is
+  now keyed by the requesting message itself.
+
 ## 0.14.5 — 2026-12-05
 
 ### Fixed
