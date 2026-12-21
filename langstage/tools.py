@@ -874,26 +874,41 @@ _CANVAS_LOCK = threading.RLock()
 # section heading could end up below its own content (gh #218). A call run by a tool
 # node gets a `runtime` (hidden from the model) that names the message that requested
 # it; the item goes in before any sibling the model listed after it, so one message's
-# items keep the order the model asked for. Keyed by the message's tool-call ids, the
-# value maps each placed call's index to its item id. Guarded by _CANVAS_LOCK.
+# items keep the order the model asked for. Keyed by the requesting message (its id, or
+# its thread and place in the history) plus its tool-call ids: call ids are only unique
+# within one message, so a later turn reusing ``c0``, ``c1`` must not find an earlier
+# turn's batch (gh #258). The value maps each placed call's index to its item id.
+# Guarded by _CANVAS_LOCK.
 _CANVAS_BATCHES: "OrderedDict[tuple, Dict[int, Any]]" = OrderedDict()
 _CANVAS_BATCH_LIMIT = 64
 
 
 def _canvas_call_position(runtime: Any) -> Optional[tuple]:
-    """``(tool-call ids of the requesting message, this call's index)``, or None when
-    the call came alone, from outside a tool node, or its message can't be found."""
+    """``(batch key of the requesting message, this call's index)``, or None when the
+    call came alone, from outside a tool node, or its message can't be found."""
     call_id = getattr(runtime, "tool_call_id", None)
     state = getattr(runtime, "state", None)
     messages = state.get("messages") if isinstance(state, dict) else getattr(state, "messages", None)
     if not call_id or not messages:
         return None
-    for message in reversed(messages):
+    for place in range(len(messages) - 1, -1, -1):
+        message = messages[place]
         calls = getattr(message, "tool_calls", None) or []
         ids = tuple(str(call.get("id") or "") for call in calls)
         if call_id in ids:
-            return (ids, ids.index(call_id)) if len(ids) > 1 else None
+            if len(ids) < 2:
+                return None
+            # LangGraph's message reducer gives every message an id; without one, the
+            # thread and the message's place in it tell turns apart.
+            message_key = getattr(message, "id", None) or (_runtime_thread_id(runtime), place)
+            return ((message_key, ids), ids.index(call_id))
     return None
+
+
+def _runtime_thread_id(runtime: Any) -> Optional[str]:
+    config = getattr(runtime, "config", None)
+    configurable = config.get("configurable") if isinstance(config, dict) else None
+    return configurable.get("thread_id") if isinstance(configurable, dict) else None
 
 
 def _place_canvas_item(items: List[Dict[str, Any]], parsed: Dict[str, Any],
@@ -904,8 +919,8 @@ def _place_canvas_item(items: List[Dict[str, Any]], parsed: Dict[str, Any],
     if position is None:
         items.append(parsed)
         return
-    ids, index = position
-    key = (str(workspace_root), ids)
+    batch, index = position
+    key = (str(workspace_root), batch)
     placed = _CANVAS_BATCHES.get(key)
     if placed is None:
         placed = _CANVAS_BATCHES[key] = {}
