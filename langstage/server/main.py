@@ -69,6 +69,23 @@ def frontend_bundled() -> bool:
     return static_dir.exists() and (static_dir / "index.html").exists()
 
 
+def default_extractors(extra=None) -> list:
+    """The web chat's extractors: the built-ins it renders, then ``extra`` (gh #260).
+
+    ``DisplayInlineExtractor`` matches by shape too, so a tool of any name that returns
+    the ``display_type`` / ``data`` shape renders inline, not only ``display_inline``.
+    """
+    from langstage_core.agui import _normalize_extractors
+    from langstage_core.extractors.builtins import (
+        DisplayInlineExtractor,
+        ThinkToolExtractor,
+        TodoExtractor,
+    )
+
+    return [ThinkToolExtractor(), TodoExtractor(), DisplayInlineExtractor(),
+            *_normalize_extractors(extra)]
+
+
 def create_fastapi_app(
     agent,
     workspace: Path,
@@ -172,10 +189,16 @@ def create_fastapi_app(
     # adapter — the only path — emitting the same SSE frames, so the frontend is
     # unchanged. max_result_len is large so the UI shows full tool output. Each turn
     # ends with a `usage` frame for the StatusBar token counter (gh #223).
+    # The chat renders reflection, todos and rich inline content from `extraction`
+    # frames, and core emits those only for registered extractors, so register the
+    # built-in ones; an app's own extractors are added after them and win on a shared
+    # tool name (gh #260).
+    parser_config = dict(stream_parser_config or {})
     adapter = UsageSessionAdapter(
         graph=agent,
         max_result_len=50_000,
-        **(stream_parser_config or {}),
+        extractors=default_extractors(parser_config.pop("extractors", None)),
+        **parser_config,
     )
 
     # REST API routes (mounted first — take precedence over static)

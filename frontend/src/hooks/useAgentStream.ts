@@ -22,7 +22,13 @@ import type {
   ViewedConversation,
 } from "../types";
 import { extractionTargetId, findExtractionTarget } from "../extraction";
-import { findAnnouncedCall, findEndedCall } from "../toolCards";
+import {
+  FAILED_BEFORE_RESULT,
+  STOPPED_BEFORE_RESULT,
+  findAnnouncedCall,
+  findEndedCall,
+  settleRunningCalls,
+} from "../toolCards";
 import { errorDetail, transcriptToMessages } from "../conversations";
 
 /** How often a conversation shown read-only is re-read while it is busy elsewhere. */
@@ -503,8 +509,9 @@ export function useAgentStream() {
           turnActiveRef.current = false;
           resyncRef.current = false;
           setIsStreaming(false);
+          // A call still running when the turn failed never gets its tool_end (gh #263).
           setMessages((prev) => [
-            ...prev,
+            ...settleRunningCalls(prev, FAILED_BEFORE_RESULT),
             {
               id: nextId(),
               role: "assistant",
@@ -542,7 +549,8 @@ export function useAgentStream() {
           const now = Date.now();
           // Mark all streaming messages as done with duration
           setMessages((prev) => {
-            const updated = prev.map((msg) =>
+            // A call still running when the turn was stopped never ends (gh #263).
+            const updated = settleRunningCalls(prev, STOPPED_BEFORE_RESULT).map((msg) =>
               msg.isStreaming
                 ? { ...msg, isStreaming: false, durationMs: msg.startedAt ? now - msg.startedAt : undefined }
                 : msg

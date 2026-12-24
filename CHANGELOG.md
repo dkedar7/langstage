@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.14.7 — 2026-12-24
+
+### Fixed
+- **Rich inline content renders in the chat** (gh #260). The bundled `display_inline`
+  tool reported "Displayed … inline" but no `extraction` frame was ever sent, so charts,
+  tables and HTML never appeared. The server now registers the built-in extractors
+  (reflection, todos, rich inline content) by default, with an app's own extractors added
+  after them, and langstage-core 1.0.79 passes a `content_and_artifact` tool's artifact
+  to them. A tool of any name that returns the `display_inline` shape (`display_type` +
+  `data`) renders too, as the README says. Requires langstage-core 1.0.79.
+- **A tool card stops spinning when its turn fails or is stopped** (gh #263). A call
+  that was still open when a turn ended with an error or a Stop never got a `tool_end`,
+  so its card spun forever, through later turns and a reload, and under a failed Board
+  task. Those cards now show as errors ("The turn failed before this call finished." /
+  "Stopped before it finished."), matching what History shows. A card paused on an
+  approval keeps running, because the resumed turn finishes it.
+
 ## 0.14.6 — 2026-12-21
 
 ### Fixed

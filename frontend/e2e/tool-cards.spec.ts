@@ -4,7 +4,14 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { argsPreview, currentTurnStart, findAnnouncedCall, findEndedCall } from '../src/toolCards';
+import {
+  STOPPED_BEFORE_RESULT,
+  argsPreview,
+  currentTurnStart,
+  findAnnouncedCall,
+  findEndedCall,
+  settleRunningCalls
+} from '../src/toolCards';
 import type { ChatMessage, ToolCall } from '../src/types';
 
 /**
@@ -218,6 +225,76 @@ test("a Board task's follow-up that reuses an id gets its own card", async ({ pa
   expect(one).toContain('answer for first');
   expect(one).not.toContain('answer for second');
   expect(two).toContain('answer for second');
+});
+
+/* ── a turn that ends while a call is open (gh #263) ─────────────────────── */
+
+test.describe('cards left open when the turn ends', () => {
+  test('error and cancel settle running cards; finished cards are untouched', () => {
+    const msgs = [user('one'), assistant(card('a', 'success', 'one'), card('b', 'running', 'one'))];
+    const out = settleRunningCalls(msgs, STOPPED_BEFORE_RESULT);
+    expect(out[1].toolCalls.map((tc) => tc.status)).toEqual(['success', 'error']);
+    expect(out[1].toolCalls[1].errorMessage).toBe(STOPPED_BEFORE_RESULT);
+    expect(msgs[1].toolCalls[1].status).toBe('running'); // not mutated
+    expect(settleRunningCalls(out, 'x')).toBe(out); // nothing running: same array
+  });
+});
+
+const boomStart = { type: 'tool_start', id: 'k2', name: 'boom', args: { x: '1' }, node: 'model' };
+
+test('a tool call open when the turn fails stops spinning and says why', async ({ page }) => {
+  await streamOnce(page, 'e2e-open-call-error', [
+    boomStart,
+    { type: 'error', error: 'ValueError: boom failed on purpose' }
+  ]);
+  await page.goto('/');
+  await expect(page.getByText(/boom failed on purpose/)).toBeVisible();
+  await expect(page.locator('.animate-spin')).toHaveCount(0);
+  await page.getByRole('button', { name: /boom/ }).click();
+  await expect(page.getByText('The turn failed before this call finished.')).toBeVisible();
+});
+
+test('a tool call open when the turn is stopped stops spinning', async ({ page }) => {
+  await streamOnce(page, 'e2e-open-call-cancel', [
+    { ...boomStart, name: 'slow', id: 'k5' },
+    { type: 'cancelled' }
+  ]);
+  await page.goto('/');
+  await expect(page.getByText('Task terminated')).toBeVisible();
+  await expect(page.locator('.animate-spin')).toHaveCount(0);
+  await page.getByRole('button', { name: /slow/ }).click();
+  await expect(page.getByText(STOPPED_BEFORE_RESULT)).toBeVisible();
+});
+
+test("a failed Board task's open call doesn't spin", async ({ page }) => {
+  const task = {
+    task_id: 'e2e-task-open-call',
+    parent_id: null,
+    title: 'Boom task',
+    prompt: 'boom',
+    agent_spec: null,
+    state: 'failed',
+    thread_id: 't263',
+    created_at: '2026-12-24T00:00:00Z',
+    started_at: '2026-12-24T00:00:01Z',
+    finished_at: '2026-12-24T00:00:02Z',
+    result: null,
+    artifacts: null,
+    error: 'ValueError: boom failed on purpose',
+    interrupt: null
+  };
+  const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  await page.route(/\/api\/tasks(\?.*)?$/, (route) => route.fulfill(json([task])));
+  await page.route(/\/api\/tasks\/e2e-task-open-call$/, (route) => route.fulfill(json(task)));
+  await page.route(/\/api\/tasks\/e2e-task-open-call\/events$/, (route) =>
+    route.fulfill(json([boomStart, { type: 'error', error: task.error }]))
+  );
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Board/ }).click();
+  await page.getByText('Boom task').click();
+  const modal = page.locator('div.fixed.inset-0');
+  await expect(modal.getByRole('button', { name: /boom/ })).toBeVisible();
+  await expect(modal.locator('.animate-spin')).toHaveCount(0);
 });
 
 /* ── the keyless demo agent, end to end (the issue's repro) ──────────────── */
