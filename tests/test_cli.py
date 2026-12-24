@@ -488,6 +488,9 @@ def test_chat_json_interrupt_matches_the_rest_route(tmp_path):
     rest = asyncio.run(_rest())
     cli = json.loads(_chat(tmp_path, "--agent", _TOOLS_DEMO, "--json", "ask me").stdout)
     assert cli["outcome"] == rest["outcome"] == "interrupted"
+    # Two runs, so two interrupt ids (core gh #278); everything else matches.
+    cli["interrupt"].pop("interrupt_id", None)
+    rest["interrupt"].pop("interrupt_id", None)
     assert cli["interrupt"] == rest["interrupt"]
 
 

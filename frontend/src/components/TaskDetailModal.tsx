@@ -4,7 +4,13 @@ import type { ChatMessage, Task, ToolCall, Decision, InterruptEventMsg } from ".
 import { MessageBubble } from "./MessageBubble";
 import { InterruptPanel } from "./InterruptDialog";
 import { extractionTargetId, findExtractionTarget } from "../extraction";
-import { findAnnouncedCall, findEndedCall } from "../toolCards";
+import {
+  FAILED_BEFORE_RESULT,
+  STOPPED_BEFORE_RESULT,
+  findAnnouncedCall,
+  findEndedCall,
+  settleRunningCalls,
+} from "../toolCards";
 
 interface TaskDetailModalProps {
   taskId: string;
@@ -37,8 +43,8 @@ function summarizeDecisions(raw: unknown): string {
 
 /** Reduce a task's raw event transcript into chat messages (a compact version
  *  of the live chat reducer) so we can render it with the same MessageBubble. */
-function reduceEvents(events: Record<string, unknown>[]): ChatMessage[] {
-  const msgs: ChatMessage[] = [];
+function reduceEvents(events: Record<string, unknown>[], state?: string): ChatMessage[] {
+  let msgs: ChatMessage[] = [];
   let counter = 0;
   const pushAssistant = (): ChatMessage => {
     const m: ChatMessage = { id: `a${counter++}`, role: "assistant", content: "", toolCalls: [] };
@@ -102,6 +108,9 @@ function reduceEvents(events: Record<string, unknown>[]): ChatMessage[] {
         content: summarizeDecisions(e.decisions),
         toolCalls: [],
       });
+    } else if (type === "error" || type === "cancelled") {
+      // The turn ended: a call still running gets no tool_end (gh #263).
+      msgs = settleRunningCalls(msgs, type === "error" ? FAILED_BEFORE_RESULT : STOPPED_BEFORE_RESULT);
     } else if (type === "extraction") {
       // Same pairing as the live chat: by id, not "the last card" (extraction.ts).
       const name = e.tool_name as string;
@@ -118,6 +127,9 @@ function reduceEvents(events: Record<string, unknown>[]): ChatMessage[] {
       }
     }
   }
+  // A failed or cancelled task is over, even if its log has no terminal frame.
+  if (state === "failed") msgs = settleRunningCalls(msgs, FAILED_BEFORE_RESULT);
+  if (state === "cancelled") msgs = settleRunningCalls(msgs, STOPPED_BEFORE_RESULT);
   return msgs.filter((m) => m.content.trim() || m.toolCalls.length || m.reasoning?.trim());
 }
 
@@ -193,7 +205,7 @@ export function TaskDetailModal({ taskId, onClose }: TaskDetailModalProps) {
     await post("message", { message: msg });
   };
 
-  const messages = reduceEvents(events);
+  const messages = reduceEvents(events, task?.state);
   const isReview = task?.state === "review_needed";
   const isTerminal = task ? TERMINAL.has(task.state) : false;
   // The task stores the interrupt event it paused on; render it like the chat does.

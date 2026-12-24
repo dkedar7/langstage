@@ -106,3 +106,30 @@ export function argsPreview(args: Record<string, unknown> | null | undefined): s
   const joined = entries.map(([k, v]) => `${k}=${cap(previewValue(v), ARG_VALUE_CAP)}`).join(", ");
   return cap(joined, ARGS_PREVIEW_CAP);
 }
+
+/** What a card says when its turn failed before the call returned (gh #263). */
+export const FAILED_BEFORE_RESULT = "The turn failed before this call finished.";
+/** What a card says when the turn was stopped before the call returned (gh #263). */
+export const STOPPED_BEFORE_RESULT = "Stopped before it finished.";
+
+/**
+ * Settle every card that is still running once its turn has ended with an `error`
+ * or `cancelled` frame: no `tool_end` will come for it, so it shows as an error
+ * with `reason` instead of spinning forever (gh #263). Returns the same array when
+ * nothing was running. An `interrupt` must not settle anything: the resumed turn
+ * finishes the call it paused in (#200).
+ */
+export function settleRunningCalls(messages: ChatMessage[], reason: string): ChatMessage[] {
+  let changed = false;
+  const out = messages.map((m) => {
+    if (!m.toolCalls.some((tc) => tc.status === "running")) return m;
+    changed = true;
+    return {
+      ...m,
+      toolCalls: m.toolCalls.map((tc) =>
+        tc.status === "running" ? { ...tc, status: "error" as const, errorMessage: reason } : tc
+      ),
+    };
+  });
+  return changed ? out : messages;
+}

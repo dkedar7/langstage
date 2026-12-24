@@ -174,7 +174,7 @@ Point `--agent` at any compiled LangGraph graph — `langstage run --agent my_ag
 | Feature | How |
 | --- | --- |
 | **Plan** tab populates | agent exposes `write_todos` (for example via DeepAgents `TodoListMiddleware`) |
-| **Rich inline content** (charts, images, DataFrames, HTML) | a tool returns the `display_inline` shape |
+| **Rich inline content** (charts, images, DataFrames, HTML) | add the bundled tool (`from langstage.tools import display_inline`), or have any tool return the `display_inline` shape: a dict (or its JSON) with `display_type` (`html`, `image`, `plotly`, `dataframe`, `pdf`, `json`) and `data` |
 | **Canvas** tab | attach `CanvasMiddleware` to your agent |
 | **Agent self-delegation + agent-created schedules** | add the host tools — `from langstage import LANGSTAGE_TOOLS` → `tools=[*my_tools, *LANGSTAGE_TOOLS]` |
 | **Human-in-the-loop review** | use LangGraph `interrupt()` (or deepagents `interrupt_on=...`) |
