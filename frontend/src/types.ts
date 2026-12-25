@@ -345,6 +345,8 @@ export interface TranscriptToolCall {
   args: Record<string, unknown>;
   status: "success" | "error" | "pending";
   result?: string;
+  /** What the live `extraction` frame said for this call (gh #265). */
+  extraction?: { extracted_type: string; data: unknown };
 }
 
 export interface TranscriptEntry {

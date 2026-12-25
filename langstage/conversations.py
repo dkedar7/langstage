@@ -186,7 +186,33 @@ def _pair_results(messages: Any) -> dict[tuple[int, int], Any]:
     return paired
 
 
-def transcript(messages: Any, *, max_result_len: int = 50_000) -> list[dict[str, Any]]:
+def _extraction(name: str, raw: Any, capped: str, artifact: Any, extractors: Any) -> dict | None:
+    """What the live stream's ``extraction`` frame said for this result, or None.
+
+    The same dispatch as the stream (core's ``_run_extractor``): the extractor
+    registered for the tool's name, else the ones that match by shape, else the
+    ``"*"`` fallback; the full content first, then the tool's ``artifact`` (gh #265).
+    """
+    if not extractors:
+        return None
+    from langstage_core.agui import _run_extractor
+
+    by_tool = {e.tool_name: e for e in extractors if getattr(e, "tool_name", None) != "*"}
+    fallback = next((e for e in extractors if getattr(e, "tool_name", None) == "*"), None)
+    by_shape = [e for e in extractors if getattr(e, "match_by_shape", False)
+                and getattr(e, "tool_name", None) != "*"]
+    try:
+        extractor, data = _run_extractor(name, raw, capped, artifact, by_tool, fallback, by_shape)
+    except Exception:  # an app's extractor failing must not lose the whole transcript
+        return None
+    if data is None:
+        return None
+    return {"extracted_type": extractor.extracted_type, "data": data}
+
+
+def transcript(
+    messages: Any, *, max_result_len: int = 50_000, extractors: Any = None
+) -> list[dict[str, Any]]:
     """A thread's messages as the chat shows them.
 
     One entry per user message and per assistant message. An assistant entry carries
@@ -220,12 +246,17 @@ def transcript(messages: Any, *, max_result_len: int = 50_000) -> list[dict[str,
                 }
                 result = results.get((position, index))
                 if result is not None:
-                    body = _field(result, "content")
-                    body = body if isinstance(body, str) else (_text(result) or str(body))
+                    raw = _field(result, "content")
+                    body = raw if isinstance(raw, str) else (_text(result) or str(raw))
                     if len(body) > max_result_len:
                         body = body[:max_result_len] + "…(truncated)"
-                    entry["status"] = "error" if _field(result, "status") == "error" else "success"
+                    failed = _field(result, "status") == "error"
+                    entry["status"] = "error" if failed else "success"
                     entry["result"] = body
+                    extraction = None if failed else _extraction(
+                        entry["name"], raw, body, _field(result, "artifact"), extractors)
+                    if extraction is not None:
+                        entry["extraction"] = extraction
                 calls.append(entry)
             if not (text or reasoning or calls):
                 continue
@@ -264,9 +295,17 @@ class Conversations:
     """The index of chat threads behind ``/api/conversations``."""
 
     def __init__(
-        self, agent: Any, adapter: Any, *, max_result_len: int = 50_000, consumers: Any = None
+        self,
+        agent: Any,
+        adapter: Any,
+        *,
+        max_result_len: int = 50_000,
+        consumers: Any = None,
+        extractors: Any = None,
     ) -> None:
         self._agent = agent
+        #: The extractors the live stream uses, so a transcript keeps its rich content.
+        self._extractors = list(extractors or ())
         self._adapter = adapter
         #: The server's ``StreamConsumers``: who is reading each session's stream.
         self._consumers = consumers
@@ -477,7 +516,11 @@ class Conversations:
             "running": running,
             "connected": connected,
             "interrupt": None if running else _pending_interrupt(state),
-            "messages": transcript(state.values.get("messages"), max_result_len=self._max_result_len),
+            "messages": transcript(
+                state.values.get("messages"),
+                max_result_len=self._max_result_len,
+                extractors=self._extractors,
+            ),
         }
 
     async def open(self, thread_id: str, *, takeover: bool = False) -> dict[str, Any] | None:

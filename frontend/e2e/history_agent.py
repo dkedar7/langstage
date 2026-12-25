@@ -14,10 +14,14 @@ the tool card first, the reply after. Two words in a message change the second s
   the conversation while its turn is still running, or for a page to be reloaded
   between the tool card and the reply;
 - ``approval``: the turn pauses on a human approval before it replies.
+
+A third, ``rich``, makes the tool return HTML in the ``display_type`` shape, so its
+card draws it inline (gh #265).
 """
 from __future__ import annotations
 
 import asyncio
+import json
 
 from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.graph import END, START, MessagesState, StateGraph
@@ -33,13 +37,20 @@ def _typed(content) -> str:
     return rest if sep and head.startswith("[") else text
 
 
+def _answer(typed: str) -> str:
+    if "rich" in typed:
+        return json.dumps({"display_type": "html", "title": "Rich answer",
+                           "data": f"<h1>HELLO-RICH {typed}</h1>"})
+    return f"ANSWER for {typed}"
+
+
 def _lookup(state: MessagesState) -> dict:
     humans = [m for m in state["messages"] if m.type == "human"]
     typed = _typed(humans[-1].content)
     call_id = f"call-{len(humans)}"
     return {"messages": [
         AIMessage(content="", tool_calls=[{"name": "lookup", "args": {"q": typed}, "id": call_id}]),
-        ToolMessage(content=f"ANSWER for {typed}", tool_call_id=call_id, name="lookup"),
+        ToolMessage(content=_answer(typed), tool_call_id=call_id, name="lookup"),
     ]}
 
 
