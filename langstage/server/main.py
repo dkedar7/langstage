@@ -194,10 +194,11 @@ def create_fastapi_app(
     # built-in ones; an app's own extractors are added after them and win on a shared
     # tool name (gh #260).
     parser_config = dict(stream_parser_config or {})
+    extractors = default_extractors(parser_config.pop("extractors", None))
     adapter = UsageSessionAdapter(
         graph=agent,
         max_result_len=50_000,
-        extractors=default_extractors(parser_config.pop("extractors", None)),
+        extractors=extractors,
         **parser_config,
     )
 
@@ -212,8 +213,11 @@ def create_fastapi_app(
     app.include_router(create_chat_router(adapter, file_manager=file_manager, consumers=consumers))
 
     # Past conversations, read from the agent's checkpointer (gh #232). The adapter
-    # reports each turn so the list re-reads only the thread that changed.
-    conversations = Conversations(agent, adapter, max_result_len=50_000, consumers=consumers)
+    # reports each turn so the list re-reads only the thread that changed. It runs the
+    # stream's extractors too, so a reopened chat keeps its rich content (gh #265).
+    conversations = Conversations(
+        agent, adapter, max_result_len=50_000, consumers=consumers, extractors=extractors
+    )
     adapter.turn_listener = conversations.touch
     app.include_router(create_conversations_router(conversations))
 

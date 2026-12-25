@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.8 — 2026-12-25
+
+### Fixed
+- **Charts, tables and HTML come back with a reopened chat** (gh #265). The transcript
+  behind History (and the read-only view in a second window) carried each tool call's
+  result but not its rich content, so a conversation reopened from History showed bare
+  cards. The server now runs the same extractors as the live stream over each saved
+  result and the tool's artifact (the full result, before the 50,000-character cut),
+  and the chat draws them again.
+
 ## 0.14.7 — 2026-12-24
 
 ### Fixed

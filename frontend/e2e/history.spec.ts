@@ -394,6 +394,33 @@ test.describe('history', () => {
     await contextB.close();
   });
 
+  test('rich inline content comes back after a reload while paused, and from History (gh #265)', async ({ browser }) => {
+    const context = await browser.newContext({ baseURL: BASE });
+    const page = await context.newPage();
+    const rich = page.locator('iframe[srcdoc*="HELLO-RICH"]');
+    await page.goto('/');
+    await send(page, 'rich approval');
+    await expect(page.getByRole('button', { name: 'Approve' })).toBeVisible({ timeout: 30_000 });
+    await expect(rich).toHaveCount(1);
+    await saved(page, 2);
+
+    // The chat is rebuilt from the server's transcript: the HTML is still drawn.
+    await page.reload();
+    await expect(page.getByRole('button', { name: 'Approve' })).toBeVisible({ timeout: 30_000 });
+    await expect(rich).toHaveCount(1);
+    await page.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByText('reply 1 (approve) to: rich approval')).toBeVisible({ timeout: 30_000 });
+    await saved(page, 3);
+
+    await newConversation(page, /stays in History/);
+    await expect(rich).toHaveCount(0);
+    await historyButton(page).click();
+    await row(page, 'rich approval').getByRole('button').first().click();
+    await expect(page.getByText('reply 1 (approve) to: rich approval')).toBeVisible();
+    await expect(rich).toHaveCount(1);
+    await context.close();
+  });
+
   test('a conversation is deleted for good, with a warning first', async ({ page, request }) => {
     await page.goto('/');
     await send(page, 'delete me please');

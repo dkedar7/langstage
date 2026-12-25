@@ -247,7 +247,7 @@ REST: `GET /api/files/search?q=sal&limit=50` returns `{"query", "results": [{"pa
 
 ## History
 
-Every chat is checkpointed under its session id, so it outlives the page that started it. **History**, next to **New** in the header, lists those conversations newest first, titled by their first message. Click one to bring back its messages, tool calls and reasoning, and your next message continues it on the same thread. **New** starts a fresh conversation and leaves the current one in History.
+Every chat is checkpointed under its session id, so it outlives the page that started it. **History**, next to **New** in the header, lists those conversations newest first, titled by their first message. Click one to bring back its messages, tool calls (with any chart, table or HTML drawn under them) and reasoning, and your next message continues it on the same thread. **New** starts a fresh conversation and leaves the current one in History.
 
 - **From any browser.** The list comes from the server, not from the browser's storage, so a second browser or machine sees the same conversations.
 - **One window at a time.** One window reads a conversation's event stream, so a reply is never split between two. A conversation that is open in another window, or has a turn running, opens **read-only**: you see a copy that refreshes as it changes. A second tab of the same browser counts as another window. **Continue here** moves the conversation to the window you click it in, once no turn is running, and the window that had it becomes the read-only copy.

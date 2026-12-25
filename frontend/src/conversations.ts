@@ -33,6 +33,8 @@ export function transcriptToMessages(detail: ConversationDetail): ChatMessage[] 
             args: call.args,
             status: call.status,
             result: call.result,
+            // Charts, tables and HTML under the card come back too (gh #265).
+            ...(call.extraction ? { extraction: call.extraction } : {}),
           }
     );
     return {
