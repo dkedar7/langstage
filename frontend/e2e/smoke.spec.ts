@@ -529,10 +529,61 @@ test.describe('langstage', () => {
     await expect(page.getByRole('textbox', { name: 'Your response' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Edit' }).click();
     await page.getByPlaceholder('Edit args JSON...').fill('{"region": "eu-west-1"}');
-    await page.getByRole('button', { name: 'Submit' }).click();
+    await page.getByRole('button', { name: 'Approve with edits' }).click();
     await expect.poll(() => posted).toEqual([
       { decisions: [{ type: 'edit', edited_action: { name: 'deploy', args: { region: 'eu-west-1' } } }] }
     ]);
+  });
+
+  test('Approve sends an open edit, never the original action (gh #267)', async ({ page }) => {
+    const posted = await openPausedTask(page, {
+      type: 'interrupt',
+      action_requests: [
+        { name: 'send_email', args: { to: 'all@example.com' } },
+        { name: 'send_email', args: { to: 'boss@example.com' } }
+      ],
+      review_configs: [],
+      allowed_decisions: ['approve', 'edit', 'reject']
+    });
+
+    // Each action has its own Edit; edit only the second one.
+    const edits = page.getByRole('button', { name: /^Edit send_email/ });
+    await expect(edits).toHaveCount(2);
+    await edits.nth(1).click();
+    const box = page.getByPlaceholder('Edit args JSON...');
+    await expect(box).toHaveValue(/boss@example\.com/);
+
+    // Invalid JSON is reported and nothing is sent.
+    await box.fill('{"to": "me@example.com",}');
+    await page.getByRole('button', { name: 'Approve with edits' }).click();
+    await expect(page.getByRole('alert')).toContainText('Not valid JSON');
+    expect(posted).toEqual([]);
+
+    await box.fill('{"to": "me@example.com"}');
+    await page.getByRole('button', { name: 'Approve with edits' }).click();
+    await expect.poll(() => posted).toEqual([
+      {
+        decisions: [
+          { type: 'approve' },
+          { type: 'edit', edited_action: { name: 'send_email', args: { to: 'me@example.com' } } }
+        ]
+      }
+    ]);
+  });
+
+  test('a discarded edit goes back to a plain Approve (gh #267)', async ({ page }) => {
+    const posted = await openPausedTask(page, {
+      type: 'interrupt',
+      action_requests: [{ name: 'deploy', args: { region: 'us-east-1' } }],
+      review_configs: [],
+      allowed_decisions: ['approve', 'edit', 'reject']
+    });
+    await page.getByRole('button', { name: 'Edit deploy' }).click();
+    await page.getByPlaceholder('Edit args JSON...').fill('{"region": "eu-west-1"}');
+    await page.getByRole('button', { name: 'Discard edit' }).click();
+    await expect(page.getByPlaceholder('Edit args JSON...')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Approve', exact: true }).click();
+    await expect.poll(() => posted).toEqual([{ decisions: [{ type: 'approve' }] }]);
   });
 
   test('a paused Board task with no allowed verbs keeps Approve and Reject', async ({ page }) => {

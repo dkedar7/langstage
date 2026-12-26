@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.14.9 — 2026-12-26
+
+### Fixed
+- **Approve no longer throws away an edit** (gh #267). In the approval dialog and a
+  paused Board task, pressing Edit, changing the arguments and then pressing Approve ran
+  the original action; only the small Submit inside the edit box sent the edit. Now
+  each action has its own Edit, the main button reads "Approve with edits" while one is
+  open and sends each edited action as an `edit` decision (the others are approved),
+  and an edit box that isn't a JSON object shows why under it and sends nothing.
+  "Discard edit" closes a box. Before, only the first of several actions could be
+  edited, and invalid JSON was ignored without a word.
+
 ## 0.14.8 — 2026-12-25
 
 ### Fixed

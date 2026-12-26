@@ -30,8 +30,9 @@ function actionLabel(action: ActionRequest | string): string {
  * offers Respond and Edit when the interrupt allows them too (gh #198).
  */
 export function InterruptPanel({ interrupt, onRespond, disabled = false }: InterruptPanelProps) {
-  const [editingIdx, setEditingIdx] = useState<number | null>(null);
-  const [editedArgs, setEditedArgs] = useState("");
+  // Open edit boxes by action index, and a parse error under each (gh #267).
+  const [edits, setEdits] = useState<Record<number, string>>({});
+  const [editErrors, setEditErrors] = useState<Record<number, string>>({});
   const [response, setResponse] = useState("");
   // An interrupt that names no verbs keeps the old Approve/Reject pair, so there is
   // always a way forward.
@@ -39,36 +40,59 @@ export function InterruptPanel({ interrupt, onRespond, disabled = false }: Inter
     interrupt.allowed_decisions?.length ? interrupt.allowed_decisions : ["approve", "reject"]
   );
   const hasActions = interrupt.action_requests.length > 0;
+  const editing = Object.keys(edits).length > 0;
 
+  const openEdit = (idx: number) => {
+    const action = interrupt.action_requests[idx];
+    const args = typeof action === "object" ? action.args : undefined;
+    setEdits((prev) => ({ ...prev, [idx]: JSON.stringify(args ?? {}, null, 2) }));
+  };
+
+  const closeEdit = (idx: number) => {
+    const drop = <T,>(prev: Record<number, T>) => {
+      const next = { ...prev };
+      delete next[idx];
+      return next;
+    };
+    setEdits(drop);
+    setEditErrors(drop);
+  };
+
+  // Approve sends an open edit as that action's `edit` decision and approves the
+  // rest, so an edit is never dropped in favor of the original action (gh #267). An
+  // edit box that doesn't hold a JSON object sends nothing and says why.
   const handleApproveAll = () => {
     if (hasActions) {
-      onRespond(interrupt.action_requests.map(() => ({ type: "approve" })));
+      const errors: Record<number, string> = {};
+      const decisions: Decision[] = interrupt.action_requests.map((action, idx) => {
+        if (!(idx in edits)) return { type: "approve" as const };
+        try {
+          const parsed = JSON.parse(edits[idx]);
+          if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+            errors[idx] = "The arguments must be a JSON object, like {\"key\": \"value\"}.";
+          }
+          return { type: "edit" as const, edited_action: { name: actionLabel(action), args: parsed } };
+        } catch (err) {
+          errors[idx] = `Not valid JSON: ${err instanceof Error ? err.message : String(err)}`;
+          return { type: "approve" as const };
+        }
+      });
+      setEditErrors(errors);
+      if (Object.keys(errors).length === 0) onRespond(decisions);
     } else {
       // Fallback: send a single approve decision
       onRespond([{ type: "approve" }]);
     }
   };
 
+  const canEdit = (action: ActionRequest | string) =>
+    allowed.has("edit") && typeof action === "object";
+
   const handleRejectAll = () => {
     if (hasActions) {
       onRespond(interrupt.action_requests.map(() => ({ type: "reject" })));
     } else {
       onRespond([{ type: "reject" }]);
-    }
-  };
-
-  const handleEditSubmit = (idx: number) => {
-    try {
-      const parsed = JSON.parse(editedArgs);
-      const action = interrupt.action_requests[idx];
-      const decisions: Decision[] = interrupt.action_requests.map((_, i) =>
-        i === idx
-          ? { type: "edit" as const, edited_action: { name: actionLabel(action), args: parsed } }
-          : { type: "approve" as const }
-      );
-      onRespond(decisions);
-    } catch {
-      // Invalid JSON -- keep dialog open
     }
   };
 
@@ -94,11 +118,22 @@ export function InterruptPanel({ interrupt, onRespond, disabled = false }: Inter
               key={idx}
               className="border border-[var(--color-border)] rounded p-3"
             >
-              {actionLabel(action) && (
-                <div className="mb-2">
+              {(actionLabel(action) || (canEdit(action) && !(idx in edits))) && (
+                <div className="mb-2 flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-secondary)]">
                     {actionLabel(action)}
                   </span>
+                  {canEdit(action) && !(idx in edits) && (
+                    <button
+                      disabled={disabled}
+                      onClick={() => openEdit(idx)}
+                      aria-label={`Edit ${actionLabel(action) || `action ${idx + 1}`}`}
+                      className="flex items-center gap-1 px-2 py-0.5 text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-text)] border border-[var(--color-border)] rounded hover:bg-[var(--color-surface-3)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      <Pencil size={11} />
+                      Edit
+                    </button>
+                  )}
                 </div>
               )}
               {typeof action === "string" ? (
@@ -119,27 +154,33 @@ export function InterruptPanel({ interrupt, onRespond, disabled = false }: Inter
                 </>
               )}
 
-              {editingIdx === idx && (
+              {idx in edits && (
                 <div className="mt-2">
                   <textarea
-                    value={editedArgs}
-                    onChange={(e) => setEditedArgs(e.target.value)}
+                    value={edits[idx]}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setEdits((prev) => ({ ...prev, [idx]: value }));
+                    }}
+                    aria-label={`Edited arguments for ${actionLabel(action) || `action ${idx + 1}`}`}
+                    aria-invalid={idx in editErrors}
                     className="w-full h-24 p-2 text-xs font-mono bg-[var(--color-surface-3)] border border-[var(--color-border)] rounded resize-none focus:outline-none focus:border-[var(--color-text-muted)] text-[var(--color-text)]"
                     placeholder="Edit args JSON..."
                   />
-                  <div className="flex gap-2 mt-1">
+                  {editErrors[idx] && (
+                    <p role="alert" className="mt-1 text-xs text-[var(--color-error)]">
+                      {editErrors[idx]}
+                    </p>
+                  )}
+                  <div className="flex items-center justify-between gap-2 mt-1">
+                    <span className="text-xs text-[var(--color-text-muted)]">
+                      Sent when you press Approve.
+                    </span>
                     <button
-                      disabled={disabled}
-                      onClick={() => handleEditSubmit(idx)}
-                      className="px-3 py-1 text-xs font-medium bg-[var(--color-text)] text-[var(--color-surface)] rounded hover:opacity-80 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+                      onClick={() => closeEdit(idx)}
+                      className="px-2 py-0.5 text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors"
                     >
-                      Submit
-                    </button>
-                    <button
-                      onClick={() => setEditingIdx(null)}
-                      className="px-3 py-1 text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors"
-                    >
-                      Cancel
+                      Discard edit
                     </button>
                   </div>
                 </div>
@@ -190,22 +231,6 @@ export function InterruptPanel({ interrupt, onRespond, disabled = false }: Inter
 
       {/* Buttons */}
       <div className="flex justify-end gap-2">
-        {allowed.has("edit") && hasActions && (
-          <button
-            disabled={disabled}
-            onClick={() => {
-              const first = interrupt.action_requests[0];
-              setEditingIdx(0);
-              setEditedArgs(
-                JSON.stringify((typeof first === "object" ? first.args : undefined) ?? {}, null, 2)
-              );
-            }}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text)] border border-[var(--color-border)] rounded hover:bg-[var(--color-surface-3)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <Pencil size={12} />
-            Edit
-          </button>
-        )}
         {allowed.has("reject") && (
           <button
             disabled={disabled}
@@ -223,7 +248,7 @@ export function InterruptPanel({ interrupt, onRespond, disabled = false }: Inter
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[var(--color-text)] text-[var(--color-surface)] rounded hover:opacity-80 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Check size={12} />
-            Approve
+            {editing ? "Approve with edits" : "Approve"}
           </button>
         )}
       </div>
