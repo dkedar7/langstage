@@ -59,7 +59,7 @@ langstage-agui --agent my_agent.py:graph
 - **Plan** — sidebar todo list with progress bar, synced with agent `write_todos` calls (the **Plan** tab)
 - **Async task board** — delegate tasks to background copies of the agent and track them on a Kanban board (`queued → ongoing → review → done`); click a task to live-tail its stream, answer human-in-the-loop pauses (approve, reject, edit or respond, whichever the interrupt allows), and send follow-ups. The agent can also spawn its own async sub-tasks. See [Task board](#task-board).
 - **History** — reopen, continue or delete past conversations from any browser. They are read from the agent's checkpointer, so they are there after **New**, after a restart, and on a second machine. See [History](#history).
-- **Human-in-the-loop** — interrupt dialog for reviewing and approving agent actions, or typing an answer when the agent asks a question
+- **Human-in-the-loop** — interrupt dialog for reviewing and approving agent actions, or typing an answer when the agent asks a question. **Edit** on an action opens its arguments as JSON; **Approve** then sends your edit (the button reads "Approve with edits") and approves the other actions as shown
 - **Slash commands** — `/save-workflow`, `/create-workflow`, and `/run-workflow` with autocomplete
 - **Print / export** — print conversations via browser Print dialog with optimized CSS
 - **Token usage** — cumulative counter with per-turn breakdown chart, from the `usage_metadata` your model reports
