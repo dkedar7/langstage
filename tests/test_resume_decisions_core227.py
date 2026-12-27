@@ -104,6 +104,22 @@ async def test_task_resume_refuses_a_disallowed_decision_then_accepts(tmp_path):
         await store.close()
 
 
+async def test_a_second_answer_while_the_first_runs_is_a_409():
+    adapter = SessionAdapter(graph=_graph())
+    app = FastAPI()
+    app.include_router(create_chat_router(adapter))
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as client:
+        session = adapter.submit_message(None, "email a")
+        await session.current_task
+        answer = {"session_id": session.id, "decisions": [{"type": "approve"}]}
+        assert (await client.post("/api/chat/interrupt", json=answer)).status_code == 200
+        # The first answer's turn is still running: it is left alone.
+        again = await client.post("/api/chat/interrupt", json=answer)
+        assert again.status_code == 409 and "already running" in again.json()["detail"]
+        await session.current_task
+        assert session.outcome == "complete"
+
+
 async def test_chat_interrupt_refuses_a_disallowed_decision_then_accepts():
     adapter = SessionAdapter(graph=_graph())
     app = FastAPI()

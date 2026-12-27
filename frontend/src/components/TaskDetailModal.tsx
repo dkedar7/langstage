@@ -74,7 +74,14 @@ function reduceEvents(events: Record<string, unknown>[], state?: string): ChatMe
     } else if (type === "tool_start") {
       // A resumed task re-announces the call it paused in (same id): keep one card.
       // Only a running card since the last follow-up counts (gh #239).
-      if (findAnnouncedCall(msgs, e.id as string, turnStart)) continue;
+      const known = findAnnouncedCall(msgs, e.id as string, turnStart);
+      if (known) {
+        // Approved with edits: show the arguments that ran.
+        const tc = msgs[known[0]].toolCalls[known[1]];
+        tc.name = (e.name as string) ?? tc.name;
+        tc.args = (e.args as Record<string, unknown>) ?? tc.args;
+        continue;
+      }
       const m = lastAssistant() || pushAssistant();
       const tc: ToolCall = {
         id: e.id as string,

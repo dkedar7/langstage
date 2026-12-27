@@ -227,6 +227,43 @@ test("a Board task's follow-up that reuses an id gets its own card", async ({ pa
   expect(two).toContain('answer for second');
 });
 
+const edited = [
+  { type: 'tool_start', id: 'c1', name: 'delete_file', args: { path: 'prod.db' }, node: 'model' },
+  { type: 'tool_start', id: 'c1', name: 'delete_file', args: { path: 'old.log' }, node: 'model' },
+  { type: 'tool_end', id: 'c1', name: 'delete_file', result: 'deleted old.log', status: 'success' },
+  { type: 'content', content: 'Cleaned up.', role: 'assistant', node: 'model' },
+  { type: 'complete', outcome: 'complete' }
+];
+
+test('a call approved with edits shows the arguments that ran', async ({ page }) => {
+  await streamOnce(page, 'e2e-edited-call', edited);
+  await page.goto('/');
+  await expect(page.getByText('Cleaned up.', { exact: true })).toBeVisible();
+  const cards = page.getByRole('button', { name: /delete_file/ });
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText('old.log');
+  await expect(page.getByText('prod.db')).toHaveCount(0);
+});
+
+test('a Board task approved with edits shows the arguments that ran', async ({ page }) => {
+  const task = {
+    task_id: 'e2e-task-edited', parent_id: null, title: 'Edited task', prompt: 'clean up',
+    agent_spec: null, state: 'done', thread_id: 'tedit', created_at: '2026-12-27T00:00:00Z',
+    started_at: '2026-12-27T00:00:01Z', finished_at: '2026-12-27T00:00:02Z', result: 'Cleaned up.',
+    artifacts: null, error: null, interrupt: null
+  };
+  const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  await page.route(/\/api\/tasks(\?.*)?$/, (route) => route.fulfill(json([task])));
+  await page.route(/\/api\/tasks\/e2e-task-edited$/, (route) => route.fulfill(json(task)));
+  await page.route(/\/api\/tasks\/e2e-task-edited\/events$/, (route) => route.fulfill(json(edited)));
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Board/ }).click();
+  await page.getByText('Edited task').click();
+  const cards = page.locator('div.fixed.inset-0').getByRole('button', { name: /delete_file/ });
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText('old.log');
+});
+
 /* ── a turn that ends while a call is open (gh #263) ─────────────────────── */
 
 test.describe('cards left open when the turn ends', () => {
