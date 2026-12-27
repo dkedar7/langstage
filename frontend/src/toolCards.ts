@@ -55,6 +55,30 @@ export function findAnnouncedCall(
 }
 
 /**
+ * The messages with a re-announced call's card updated to what the frame says now,
+ * or null when the frame starts a new call. Approving with edits announces the call
+ * again with the arguments that will run (and possibly another tool name); the card
+ * used to keep the original ones and show them as what ran.
+ */
+export function reannounceCall(
+  messages: ChatMessage[],
+  call: { id: string; name?: string; args?: Record<string, unknown> },
+  turnStart: number = currentTurnStart(messages)
+): ChatMessage[] | null {
+  const hit = findAnnouncedCall(messages, call.id, turnStart);
+  if (!hit) return null;
+  const [i, j] = hit;
+  const out = [...messages];
+  out[i] = {
+    ...out[i],
+    toolCalls: out[i].toolCalls.map((tc, k) =>
+      k === j ? { ...tc, name: call.name ?? tc.name, args: call.args ?? tc.args } : tc
+    )
+  };
+  return out;
+}
+
+/**
  * The card a `tool_end` completes: the latest running card with that id in the
  * current turn, else the latest card with that id in the current turn, else a
  * running card with that id in an earlier turn. A finished card from an earlier

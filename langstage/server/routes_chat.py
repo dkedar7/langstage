@@ -22,7 +22,7 @@ from langstage.oneturn import complete_turn
 
 from langstage_core import workspace_root
 from langstage_core.adapters import SessionAdapter
-from langstage_core.resume import decision_problems
+from langstage_core.resume import NothingToResumeError, decision_problems
 
 from langstage.workspace.file_manager import FileManager
 
@@ -303,7 +303,11 @@ def create_chat_router(
         )
         if problems:
             raise HTTPException(status_code=400, detail="; ".join(problems))
-        adapter.submit_decisions(body.session_id, body.decisions)
+        try:
+            adapter.submit_decisions(body.session_id, body.decisions)
+        except NothingToResumeError as exc:
+            # A second answer while the first is being carried out (core #281).
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"status": "ok", "session_id": body.session_id}
 
     @router.post("/chat/cancel", response_model=SessionAck, response_model_exclude_unset=True)

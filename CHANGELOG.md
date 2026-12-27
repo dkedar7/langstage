@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.14.10 — 2026-12-27
+
+### Fixed
+- **A call approved with edits shows the arguments that ran.** The tool card, in the
+  chat and on a Board task, kept the original arguments next to the edited call's result.
+- **A second answer can't run the approved step twice** (core #281, needs
+  langstage-core 1.0.80). An answer that arrives while the first is being carried out
+  (a double click, a second client) gets a 409 and the running turn is left alone.
+
 ## 0.14.9 — 2026-12-26
 
 ### Fixed

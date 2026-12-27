@@ -25,8 +25,8 @@ import { extractionTargetId, findExtractionTarget } from "../extraction";
 import {
   FAILED_BEFORE_RESULT,
   STOPPED_BEFORE_RESULT,
-  findAnnouncedCall,
   findEndedCall,
+  reannounceCall,
   settleRunningCalls,
 } from "../toolCards";
 import { errorDetail, transcriptToMessages } from "../conversations";
@@ -365,7 +365,13 @@ export function useAgentStream() {
             // A resumed turn re-announces the call it paused in (same id): keep the
             // one card, so its result completes it instead of leaving a spinner. Only
             // a running card in this turn counts: ids repeat across turns (gh #239).
-            if (findAnnouncedCall(prev, event.id)) return prev;
+            // It shows the arguments announced now: an edit changes them.
+            const updatedCard = reannounceCall(prev, {
+              id: event.id,
+              name: event.name,
+              args: event.args as Record<string, unknown>,
+            });
+            if (updatedCard) return updatedCard;
             const last = prev[prev.length - 1];
             const tc: ToolCall = {
               id: event.id,
