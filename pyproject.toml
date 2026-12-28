@@ -55,6 +55,12 @@ dependencies = [
     "langgraph-checkpoint-sqlite>=2.0",
 ]
 
+[project.urls]
+Homepage = "https://github.com/dkedar7/langstage"
+Documentation = "https://dkedar7.github.io/langstage-docs/stages/web/"
+Issues = "https://github.com/dkedar7/langstage/issues"
+Changelog = "https://github.com/dkedar7/langstage/blob/main/CHANGELOG.md"
+
 [project.optional-dependencies]
 deepagents = [
     # <1.0: deepagents 1.0 changes the create_deep_agent model contract (gh #169).
