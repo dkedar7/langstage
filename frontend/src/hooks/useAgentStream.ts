@@ -70,7 +70,7 @@ const CLIENT_ID = windowClientId();
 const STREAM_RETRY_MS = 1500;
 
 /** Frames that only a running turn sends. */
-const TURN_FRAMES = new Set(["content", "reasoning", "tool_start", "tool_end"]);
+const TURN_FRAMES = new Set(["content", "reasoning", "progress", "tool_start", "tool_end"]);
 
 interface PersistedState {
   sessionId: string | null;
@@ -113,6 +113,7 @@ export function useAgentStream() {
     initial?.messages ?? []
   );
   const [isStreaming, setIsStreaming] = useState(false);
+  const [progress, setProgress] = useState<string | null>(null);
   const [interrupt, setInterrupt] = useState<InterruptEventMsg | null>(null);
   const [todos, setTodos] = useState<TodoItem[]>(initial?.todos ?? []);
   const [connectionStatus, setConnectionStatus] =
@@ -667,6 +668,14 @@ export function useAgentStream() {
         setIsStreaming(true);
       }
 
+      // The latest progress update shows until something newer happens. It isn't part of
+      // the transcript, and a tool can start while its caller still reports.
+      if (event.type === "progress") {
+        setProgress(event.text || null);
+        return;
+      }
+      if (event.type !== "tool_start" && event.type !== "file_changed") setProgress(null);
+
       if (event.type === "content") {
         if (reasoningBufferRef.current) flushReasoningBuffer();
         contentBufferRef.current += event.content;
@@ -1013,6 +1022,7 @@ export function useAgentStream() {
   return {
     messages,
     isStreaming,
+    progress,
     interrupt,
     todos,
     tokenUsage,

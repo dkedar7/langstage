@@ -7,6 +7,8 @@ import {
 } from "lucide-react";
 import type { ActionRequest, ApprovalAnswer, InterruptEventMsg, Decision } from "../types";
 import { answerLabel, pendingApprovals } from "../approvals";
+import { editedArgs, shownDescription, startEdit, type ArgsEdit } from "../approvalArgs";
+import { ArgsEditor, ArgsView } from "./ApprovalArgs";
 
 interface InterruptPanelProps {
   interrupt: InterruptEventMsg;
@@ -109,9 +111,11 @@ interface ApprovalSectionProps extends Omit<InterruptPanelProps, "onRespond"> {
 }
 
 function ApprovalSection({ interrupt, onRespond, disabled = false }: ApprovalSectionProps) {
-  // Open edit boxes by action index, and a parse error under each (gh #267).
-  const [edits, setEdits] = useState<Record<number, string>>({});
-  const [editErrors, setEditErrors] = useState<Record<number, string>>({});
+  // Open edits by action index, and what is wrong with each (gh #267).
+  const [edits, setEdits] = useState<Record<number, ArgsEdit>>({});
+  const [editErrors, setEditErrors] = useState<
+    Record<number, { key: string | null; error: string }>
+  >({});
   const [response, setResponse] = useState("");
   // An interrupt that names no verbs keeps the old Approve/Reject pair, so there is
   // always a way forward.
@@ -124,7 +128,7 @@ function ApprovalSection({ interrupt, onRespond, disabled = false }: ApprovalSec
   const openEdit = (idx: number) => {
     const action = interrupt.action_requests[idx];
     const args = typeof action === "object" ? action.args : undefined;
-    setEdits((prev) => ({ ...prev, [idx]: JSON.stringify(args ?? {}, null, 2) }));
+    setEdits((prev) => ({ ...prev, [idx]: startEdit(args) }));
   };
 
   const closeEdit = (idx: number) => {
@@ -139,22 +143,21 @@ function ApprovalSection({ interrupt, onRespond, disabled = false }: ApprovalSec
 
   // Approve sends an open edit as that action's `edit` decision and approves the
   // rest, so an edit is never dropped in favor of the original action (gh #267). An
-  // edit box that doesn't hold a JSON object sends nothing and says why.
+  // edit that doesn't make sense (JSON that doesn't parse) sends nothing and says why.
   const handleApproveAll = () => {
     if (hasActions) {
-      const errors: Record<number, string> = {};
+      const errors: typeof editErrors = {};
       const decisions: Decision[] = interrupt.action_requests.map((action, idx) => {
         if (!(idx in edits)) return { type: "approve" as const };
-        try {
-          const parsed = JSON.parse(edits[idx]);
-          if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
-            errors[idx] = "The arguments must be a JSON object, like {\"key\": \"value\"}.";
-          }
-          return { type: "edit" as const, edited_action: { name: actionLabel(action), args: parsed } };
-        } catch (err) {
-          errors[idx] = `Not valid JSON: ${err instanceof Error ? err.message : String(err)}`;
+        const result = editedArgs(edits[idx]);
+        if (!result.ok) {
+          errors[idx] = result;
           return { type: "approve" as const };
         }
+        return {
+          type: "edit" as const,
+          edited_action: { name: actionLabel(action), args: result.args },
+        };
       });
       setEditErrors(errors);
       if (Object.keys(errors).length === 0) onRespond(decisions);
@@ -222,47 +225,27 @@ function ApprovalSection({ interrupt, onRespond, disabled = false }: ApprovalSec
                 </p>
               ) : (
                 <>
-                  {action.description && (
+                  {shownDescription(action.description, actionLabel(action)) && (
                     <p className="text-xs text-[var(--color-text-secondary)] mb-2 leading-relaxed whitespace-pre-wrap">
-                      {action.description}
+                      {shownDescription(action.description, actionLabel(action))}
                     </p>
                   )}
-                  <pre className="bg-[var(--color-surface-3)] rounded p-2 text-xs overflow-x-auto whitespace-pre-wrap break-all text-[var(--color-text)]">
-                    {JSON.stringify(action.args, null, 2)}
-                  </pre>
+                  {idx in edits ? (
+                    <ArgsEditor
+                      edit={edits[idx]}
+                      action={actionLabel(action) || `action ${idx + 1}`}
+                      error={editErrors[idx]}
+                      onChange={(edit) => {
+                        setEdits((prev) => ({ ...prev, [idx]: edit }));
+                        setEditErrors(({ [idx]: _, ...rest }) => rest);
+                      }}
+                      onError={(error) => setEditErrors((prev) => ({ ...prev, [idx]: error }))}
+                      onDiscard={() => closeEdit(idx)}
+                    />
+                  ) : (
+                    <ArgsView args={action.args} />
+                  )}
                 </>
-              )}
-
-              {idx in edits && (
-                <div className="mt-2">
-                  <textarea
-                    value={edits[idx]}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      setEdits((prev) => ({ ...prev, [idx]: value }));
-                    }}
-                    aria-label={`Edited arguments for ${actionLabel(action) || `action ${idx + 1}`}`}
-                    aria-invalid={idx in editErrors}
-                    className="w-full h-24 p-2 text-xs font-mono bg-[var(--color-surface-3)] border border-[var(--color-border)] rounded resize-none focus:outline-none focus:border-[var(--color-text-muted)] text-[var(--color-text)]"
-                    placeholder="Edit args JSON..."
-                  />
-                  {editErrors[idx] && (
-                    <p role="alert" className="mt-1 text-xs text-[var(--color-error)]">
-                      {editErrors[idx]}
-                    </p>
-                  )}
-                  <div className="flex items-center justify-between gap-2 mt-1">
-                    <span className="text-xs text-[var(--color-text-muted)]">
-                      Sent when you press Approve.
-                    </span>
-                    <button
-                      onClick={() => closeEdit(idx)}
-                      className="px-2 py-0.5 text-xs text-[var(--color-text-secondary)] hover:text-[var(--color-text)] transition-colors"
-                    >
-                      Discard edit
-                    </button>
-                  </div>
-                </div>
               )}
             </div>
           ))
@@ -345,7 +328,7 @@ export function InterruptDialog({ interrupt, onRespond }: InterruptDialogProps) 
   const count = pendingApprovals(interrupt).reduce((n, a) => n + a.action_requests.length, 0);
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
-      <div className="bg-[var(--color-surface)] rounded-lg shadow-xl border border-[var(--color-border)] max-w-lg w-full max-h-[80vh] overflow-y-auto">
+      <div className="bg-[var(--color-surface)] rounded-lg shadow-xl border border-[var(--color-border)] max-w-2xl w-full max-h-[80vh] overflow-y-auto">
         {/* Header */}
         <div className="px-5 py-4 border-b border-[var(--color-border)]">
           <h3 className="text-sm font-semibold text-[var(--color-text)]">

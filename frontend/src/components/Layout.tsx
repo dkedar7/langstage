@@ -70,6 +70,7 @@ interface LayoutProps {
   messages: ChatMessage[];
   todos: TodoItem[];
   isStreaming: boolean;
+  progress: string | null;
   interrupt: InterruptEventMsg | null;
   connectionStatus: ConnectionStatus;
   tokenUsage: TokenUsage;
@@ -186,6 +187,7 @@ export function Layout(props: LayoutProps) {
             <ChatPanel
               messages={props.messages}
               isStreaming={props.isStreaming}
+              progress={props.progress}
               welcomeMessage={props.config.welcome_message}
               agentName={props.config.agent_name}
               viewing={props.viewing}
