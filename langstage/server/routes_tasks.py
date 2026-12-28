@@ -11,8 +11,9 @@ from typing import Any, Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
+from langstage.approvals import Decisions, answer_problems, pending_approvals
 from langstage.server.models import OkResponse, Task, TaskEvent
-from langstage_core.resume import decision_problems
+from langstage_core.resume import InvalidDecisionError
 from langstage_core.tasks import REVIEW_NEEDED, TaskRunner
 from langstage_core.tasks.store import TaskStore
 
@@ -43,7 +44,9 @@ class TaskCreate(BaseModel):
 
 
 class ResumeBody(BaseModel):
-    decisions: list[dict[str, Any]]
+    #: A decision list, or decision lists keyed by interrupt id when the task waits on
+    #: several approvals (its ``interrupt.interrupts``) (gh #272).
+    decisions: Decisions
 
 
 class MessageBody(BaseModel):
@@ -102,10 +105,14 @@ def create_tasks_router(runner: TaskRunner, store: TaskStore) -> APIRouter:
         # review instead of failing (gh core #227).
         task = await store.get(task_id)
         if task is not None and task.get("state") == REVIEW_NEEDED:
-            problems = decision_problems({"decisions": body.decisions}, task.get("interrupt"))
+            problems = answer_problems(body.decisions, pending_approvals(task.get("interrupt")))
             if problems:
                 raise HTTPException(status_code=400, detail="; ".join(problems))
-        if not await runner.resume(task_id, body.decisions):
+        try:
+            resumed = await runner.resume(task_id, body.decisions)
+        except InvalidDecisionError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if not resumed:
             raise HTTPException(status_code=400, detail="Task is not awaiting review")
         return {"ok": True}
 

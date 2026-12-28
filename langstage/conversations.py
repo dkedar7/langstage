@@ -32,6 +32,7 @@ restart: it is rebuilt from it.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 from collections.abc import Callable
@@ -186,6 +187,34 @@ def _pair_results(messages: Any) -> dict[tuple[int, int], Any]:
     return paired
 
 
+#: How LangChain's approval middleware starts the result of a call a reviewer edited.
+_EDITED_NOTE = "Note: a human reviewer replaced this tool call before it ran."
+_EXECUTED = re.compile(r"Executed instead: (.+?) with arguments (?=\{)")
+
+
+def _executed_instead(result: Any) -> dict[str, Any] | None:
+    """``{name, args}`` of the call that ran, when a reviewer's edit replaced the
+    recorded one (gh #273).
+
+    LangChain 1.7 keeps the model's own call in the ``AIMessage`` and says what ran only
+    in a note before the result. (Its state holds the edits too, but only until the next
+    step.) Older versions rewrote the call itself, so there is nothing to find.
+    """
+    if result is None:
+        return None
+    text = _text(result)
+    if not text.startswith(_EDITED_NOTE):
+        return None
+    found = _EXECUTED.search(text)
+    if found is None:
+        return None
+    try:
+        args, _end = json.JSONDecoder().raw_decode(text, found.end())
+    except ValueError:
+        return None
+    return {"name": found.group(1), "args": args}
+
+
 def _extraction(name: str, raw: Any, capped: str, artifact: Any, extractors: Any) -> dict | None:
     """What the live stream's ``extraction`` frame said for this result, or None.
 
@@ -211,7 +240,7 @@ def _extraction(name: str, raw: Any, capped: str, artifact: Any, extractors: Any
 
 
 def transcript(
-    messages: Any, *, max_result_len: int = 50_000, extractors: Any = None
+    messages: Any, *, max_result_len: int = 50_000, extractors: Any = None, edits: Any = None
 ) -> list[dict[str, Any]]:
     """A thread's messages as the chat shows them.
 
@@ -220,10 +249,17 @@ def transcript(
     result of the ``ToolMessage`` that answered it (``status`` is ``pending`` when
     none did: the call is awaiting an approval, or its turn was stopped). System
     messages and the context lines before a user message are left out.
+
+    A call a reviewer edited shows what ran, not what the model asked for (gh #273).
+    ``edits`` is the state's ``hitl_edited_tool_calls``: the last step's edits by call id.
     """
     if not isinstance(messages, (list, tuple)):
         return []
     results = _pair_results(messages)
+    edits = edits if isinstance(edits, dict) else {}
+    last_step = max(
+        (i for i, m in enumerate(messages) if _kind(m) == "ai" and _field(m, "tool_calls")), default=-1
+    )
     out: list[dict[str, Any]] = []
     for position, message in enumerate(messages):
         kind = _kind(message)
@@ -237,6 +273,13 @@ def transcript(
                 if not isinstance(call, dict):
                     continue
                 call_id = call.get("id") or f"{_field(message, 'id')}-call-{index}"
+                result = results.get((position, index))
+                # Ids can repeat from step to step, so the state's edits are only the last's.
+                ran = _executed_instead(result) or (
+                    edits.get(call.get("id")) if position == last_step else None
+                )
+                if isinstance(ran, dict) and ran.get("name"):
+                    call = {**call, "name": ran["name"], "args": ran.get("args")}
                 args = call.get("args")
                 entry: dict[str, Any] = {
                     "id": str(call_id),
@@ -244,7 +287,6 @@ def transcript(
                     "args": args if isinstance(args, dict) else {"_raw": args},
                     "status": "pending",
                 }
-                result = results.get((position, index))
                 if result is not None:
                     raw = _field(result, "content")
                     body = raw if isinstance(raw, str) else (_text(result) or str(raw))
@@ -520,6 +562,7 @@ class Conversations:
                 state.values.get("messages"),
                 max_result_len=self._max_result_len,
                 extractors=self._extractors,
+                edits=state.values.get("hitl_edited_tool_calls"),
             ),
         }
 
@@ -596,7 +639,9 @@ class Conversations:
 
 def _pending_interrupt(state: Any) -> dict[str, Any] | None:
     """The approval a paused thread is waiting on, as the ``interrupt`` frame the chat
-    stream would have sent, so a reopened conversation can still be answered."""
+    stream would have sent, so a reopened conversation can still be answered. With
+    several (parallel branches), ``interrupts`` holds one frame per approval, each with
+    its ``interrupt_id``, like a paused task's ``interrupt`` (gh #272)."""
     pending = [
         interrupt
         for task in getattr(state, "tasks", None) or ()
@@ -604,14 +649,19 @@ def _pending_interrupt(state: Any) -> dict[str, Any] | None:
     ]
     if not pending:
         return None
+    frames = [_interrupt_frame(interrupt) for interrupt in pending]
+    return {**frames[-1], "interrupts": frames} if len(frames) > 1 else frames[-1]
+
+
+def _interrupt_frame(interrupt: Any) -> dict[str, Any]:
+    interrupt_id = getattr(interrupt, "id", None)
     try:
         from langstage_core.agui import _normalize_interrupt
 
-        requests, review_configs, decisions = _normalize_interrupt(getattr(pending[-1], "value", None))
+        requests, review_configs, decisions = _normalize_interrupt(getattr(interrupt, "value", None))
     except Exception:  # noqa: BLE001 - an older core, or a value it can't read
         return {"type": "interrupt", "action_requests": [], "review_configs": [],
-                "allowed_decisions": ["approve", "reject"]}
-    import json
+                "allowed_decisions": ["approve", "reject"], "interrupt_id": interrupt_id}
 
     def safe(value: Any) -> Any:
         try:
@@ -621,4 +671,5 @@ def _pending_interrupt(state: Any) -> dict[str, Any] | None:
             return json.loads(json.dumps(value, default=str))
 
     return {"type": "interrupt", "action_requests": safe(requests),
-            "review_configs": safe(review_configs), "allowed_decisions": list(decisions)}
+            "review_configs": safe(review_configs), "allowed_decisions": list(decisions),
+            "interrupt_id": interrupt_id}

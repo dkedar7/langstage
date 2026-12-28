@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { X, Loader2, Send } from "lucide-react";
-import type { ChatMessage, Task, ToolCall, Decision, InterruptEventMsg } from "../types";
+import type { ChatMessage, Task, ToolCall, Decision, ApprovalAnswer, InterruptEventMsg } from "../types";
 import { MessageBubble } from "./MessageBubble";
 import { InterruptPanel } from "./InterruptDialog";
 import { extractionTargetId, findExtractionTarget } from "../extraction";
@@ -187,7 +187,7 @@ export function TaskDetailModal({ taskId, onClose }: TaskDetailModalProps) {
     }
   };
 
-  const respond = async (decisions: Decision[]) => {
+  const respond = async (decisions: ApprovalAnswer) => {
     setResumeError(null);
     setBusy(true);
     try {
@@ -222,6 +222,7 @@ export function TaskDetailModal({ taskId, onClose }: TaskDetailModalProps) {
         action_requests: (task.interrupt.action_requests as InterruptEventMsg["action_requests"]) ?? [],
         review_configs: (task.interrupt.review_configs as InterruptEventMsg["review_configs"]) ?? [],
         allowed_decisions: (task.interrupt.allowed_decisions as string[]) ?? [],
+        interrupts: task.interrupt.interrupts as InterruptEventMsg[] | undefined,
       }
     : null;
 

@@ -7,8 +7,8 @@ import type {
   TodoItem,
   TokenUsage,
   TurnUsage,
+  ApprovalAnswer,
   InterruptEventMsg,
-  Decision,
   CanvasItem,
   CronJob,
   Task,
@@ -76,7 +76,7 @@ interface LayoutProps {
   usageHistory: TurnUsage[];
   onSend: (content: string) => void;
   onCancel: () => void;
-  onRespondInterrupt: (decisions: Decision[]) => void;
+  onRespondInterrupt: (answer: ApprovalAnswer) => void;
   fileEntries: FileEntry[];
   fileLoading: boolean;
   expandedDirs: Set<string>;

@@ -15,6 +15,9 @@ the tool card first, the reply after. Two words in a message change the second s
   between the tool card and the reply;
 - ``approval``: the turn pauses on a human approval before it replies.
 
+``parallel`` runs two branches that each pause on their own approval, instead of the
+reply; each then says how it was answered (gh #272).
+
 A third, ``rich``, makes the tool return HTML in the ``display_type`` shape, so its
 card draws it inline (gh #265).
 """
@@ -71,11 +74,32 @@ async def _respond(state: MessagesState) -> dict:
     return {"messages": [AIMessage(content=f"reply {n}{suffix} to: {typed}")]}
 
 
+def _branch(who: str):
+    def node(state: MessagesState) -> dict:
+        answer = interrupt({
+            "action_requests": [{"name": "send_email", "args": {"to": f"{who}@example.org"}}],
+            "review_configs": [{"action_name": "send_email",
+                                "allowed_decisions": ["approve", "edit", "reject"]}],
+        })
+        return {"messages": [AIMessage(content=f"{who}: {answer['decisions'][0]['type']}")]}
+
+    return node
+
+
+def _route(state: MessagesState) -> list[str]:
+    humans = [m for m in state["messages"] if m.type == "human"]
+    return ["alice", "bob"] if "parallel" in _typed(humans[-1].content) else ["respond"]
+
+
 _builder = StateGraph(MessagesState)
+_builder.add_node("alice", _branch("alice"))
+_builder.add_node("bob", _branch("bob"))
 _builder.add_node("lookup", _lookup)
 _builder.add_node("respond", _respond)
 _builder.add_edge(START, "lookup")
-_builder.add_edge("lookup", "respond")
+_builder.add_conditional_edges("lookup", _route, ["respond", "alice", "bob"])
+_builder.add_edge("alice", END)
+_builder.add_edge("bob", END)
 _builder.add_edge("respond", END)
 
 graph = _builder.compile()

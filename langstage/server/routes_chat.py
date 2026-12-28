@@ -15,6 +15,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from langstage.approvals import Decisions, answer_problems, pending_approvals
 from langstage.server.models import ChatComplete, SessionAck
 from langstage.server.shutdown import shutdown_event, until_shutdown
 from langstage.server.stream_consumers import StreamConsumers, superseded_frame
@@ -22,7 +23,7 @@ from langstage.oneturn import complete_turn
 
 from langstage_core import workspace_root
 from langstage_core.adapters import SessionAdapter
-from langstage_core.resume import NothingToResumeError, decision_problems
+from langstage_core.resume import NothingToResumeError
 
 from langstage.workspace.file_manager import FileManager
 
@@ -47,7 +48,9 @@ class ChatCompleteRequest(BaseModel):
 
 class InterruptRequest(BaseModel):
     session_id: str
-    decisions: list[dict]
+    #: A decision list, or, when parallel branches wait on several approvals, decision
+    #: lists keyed by each ``interrupt`` frame's ``interrupt_id`` (gh #272).
+    decisions: Decisions
 
 
 class CancelRequest(BaseModel):
@@ -288,6 +291,8 @@ def create_chat_router(
             payload["outcome"] = result.outcome
             if result.interrupt is not None:
                 payload["interrupt"] = result.interrupt
+            if len(result.interrupts) > 1:
+                payload["interrupts"] = result.interrupts
         return payload
 
     @router.post("/chat/interrupt", response_model=SessionAck, response_model_exclude_unset=True)
@@ -298,9 +303,8 @@ def create_chat_router(
             raise HTTPException(status_code=404, detail="Session not found")
         # Refuse an answer the approval middleware would reject (gh core #227): it is
         # never sent, so the same approval can be answered again.
-        problems = decision_problems(
-            {"decisions": body.decisions}, getattr(session, "interrupt", None)
-        )
+        waiting = session.interrupts or pending_approvals(session.interrupt)
+        problems = answer_problems(body.decisions, waiting)
         if problems:
             raise HTTPException(status_code=400, detail="; ".join(problems))
         try:
