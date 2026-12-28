@@ -21,6 +21,8 @@ const STARTER_PROMPTS = [
 interface ChatPanelProps {
   messages: ChatMessage[];
   isStreaming: boolean;
+  /** What the agent last said it is doing, while it works. */
+  progress?: string | null;
   welcomeMessage: string;
   agentName: string;
   iconUrl?: string;
@@ -58,6 +60,7 @@ function viewingStatus(viewing: ViewedConversation): string {
 export function ChatPanel({
   messages,
   isStreaming,
+  progress = null,
   welcomeMessage,
   agentName,
   iconUrl,
@@ -382,7 +385,9 @@ export function ChatPanel({
                   <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-primary)] animate-bounce" style={{ animationDelay: "150ms" }} />
                   <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-primary)] animate-bounce" style={{ animationDelay: "300ms" }} />
                 </span>
-                {agentName} is working…
+                <span role="status" className="min-w-0 break-words">
+                  {progress ?? `${agentName} is working…`}
+                </span>
               </span>
             </div>
           )}

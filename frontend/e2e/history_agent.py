@@ -8,17 +8,18 @@ where ``<n>`` counts the user messages in the thread. A reopened conversation th
 really continues on its old thread therefore answers with the next number.
 
 The tool call and the reply are two steps, so a turn's frames arrive in two parts:
-the tool card first, the reply after. Two words in a message change the second step:
+the tool card first, the reply after. Three words in a message change the second step:
 
 - ``slow``: the reply takes a few seconds, long enough for a second browser to find
   the conversation while its turn is still running, or for a page to be reloaded
   between the tool card and the reply;
+- ``progress``: the step reports what it is doing for a few seconds first;
 - ``approval``: the turn pauses on a human approval before it replies.
 
 ``parallel`` runs two branches that each pause on their own approval, instead of the
 reply; each then says how it was answered (gh #272).
 
-A third, ``rich``, makes the tool return HTML in the ``display_type`` shape, so its
+Another, ``rich``, makes the tool return HTML in the ``display_type`` shape, so its
 card draws it inline (gh #265).
 """
 from __future__ import annotations
@@ -27,6 +28,7 @@ import asyncio
 import json
 
 from langchain_core.messages import AIMessage, ToolMessage
+from langgraph.config import get_stream_writer
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.types import interrupt
 
@@ -71,6 +73,11 @@ async def _respond(state: MessagesState) -> dict:
         suffix = f" ({decisions[0]['type']})" if decisions else " (answered)"
     if "slow" in typed:
         await asyncio.sleep(SLOW_SECONDS)
+    if "progress" in typed:
+        write = get_stream_writer()
+        for i in range(1, 9):
+            write({"progress": f"checked {i}/8 packages"})
+            await asyncio.sleep(0.4)
     return {"messages": [AIMessage(content=f"reply {n}{suffix} to: {typed}")]}
 
 

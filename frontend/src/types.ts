@@ -7,6 +7,7 @@
 export type AgentEvent =
   | ContentEvent
   | ReasoningEvent
+  | ProgressEvent
   | ToolStartEvent
   | ToolEndEvent
   | ExtractionEvent
@@ -32,6 +33,15 @@ export interface ContentEvent {
 export interface ReasoningEvent {
   type: "reasoning";
   content: string;
+  node: string | null;
+}
+
+/** What the agent says it is doing (LangGraph's `get_stream_writer()`); `text` is one line to show. */
+export interface ProgressEvent {
+  type: "progress";
+  name: string;
+  data: unknown;
+  text: string;
   node: string | null;
 }
 

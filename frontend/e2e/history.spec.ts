@@ -512,4 +512,18 @@ test.describe('history', () => {
     await expect(current).toHaveCount(0);
     await expect(page.getByText('What can I help you with?')).toBeVisible();
   });
+
+  test("the agent's progress updates show while it works, and are not kept", async ({ page }) => {
+    await page.goto('/');
+    await send(page, 'report progress');
+    await expect(page.getByRole('status').filter({ hasText: /^checked [2-7]\/8 packages$/ })).toBeVisible({
+      timeout: 30_000
+    });
+    await expect(page.getByText('reply 1 to: report progress')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/checked \d\/8 packages/)).toHaveCount(0);
+    await saved(page, 2);
+    await page.reload();
+    await expect(page.getByText('reply 1 to: report progress')).toBeVisible();
+    await expect(page.getByText(/checked \d\/8 packages/)).toHaveCount(0);
+  });
 });

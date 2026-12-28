@@ -63,6 +63,7 @@ export default function App() {
   const {
     messages,
     isStreaming,
+    progress,
     interrupt,
     todos,
     tokenUsage,
@@ -130,6 +131,7 @@ export default function App() {
       messages={messages}
       todos={todos}
       isStreaming={isStreaming}
+      progress={progress}
       interrupt={interrupt}
       connectionStatus={connectionStatus}
       tokenUsage={tokenUsage}

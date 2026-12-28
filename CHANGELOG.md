@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.15.0 — 2026-12-28
+
+### Added
+- **Approval arguments read as text** (gh #269). A script, report or email waiting for
+  approval was one run-on JSON string full of `\n` and `\"`, in the chat and on the Board.
+  Each argument now has its own row: text with its real line breaks, other values as JSON
+  with their type beside the name. Characters you can't see are marked (tabs, spaces at
+  the end of a line, zero-width characters, right-to-left overrides), and a long value
+  says how much there is.
+- **Edit gives each argument its own box.** Type text as text: Enter adds a line, and
+  nothing needs escaping. **Edit as JSON** is there to add or remove an argument. The
+  decision sent has the same form as before.
+- **Progress updates.** What a tool or node reports with LangGraph's `get_stream_writer()`
+  or `dispatch_custom_event` ("checked 12/30 packages") replaces "is working…" while the
+  turn runs. It isn't saved in the conversation or in a task's log.
+
+### Changed
+- LangChain's default approval description no longer repeats the raw arguments above them.
+- Needs langstage-core 1.0.83 or newer.
+
 ## 0.14.11 — 2026-12-28
 
 ### Fixed

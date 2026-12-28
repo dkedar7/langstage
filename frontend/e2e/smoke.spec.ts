@@ -528,7 +528,7 @@ test.describe('langstage', () => {
     await expect(page.getByText('Deploy the app')).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Your response' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Edit' }).click();
-    await page.getByPlaceholder('Edit args JSON...').fill('{"region": "eu-west-1"}');
+    await page.getByRole('textbox', { name: 'region' }).fill('eu-west-1');
     await page.getByRole('button', { name: 'Approve with edits' }).click();
     await expect.poll(() => posted).toEqual([
       { decisions: [{ type: 'edit', edited_action: { name: 'deploy', args: { region: 'eu-west-1' } } }] }
@@ -550,7 +550,9 @@ test.describe('langstage', () => {
     const edits = page.getByRole('button', { name: /^Edit send_email/ });
     await expect(edits).toHaveCount(2);
     await edits.nth(1).click();
-    const box = page.getByPlaceholder('Edit args JSON...');
+    await expect(page.getByRole('textbox', { name: 'to', exact: true })).toHaveValue('boss@example.com');
+    await page.getByRole('button', { name: 'Edit as JSON' }).click();
+    const box = page.getByRole('textbox', { name: 'Arguments of send_email as JSON' });
     await expect(box).toHaveValue(/boss@example\.com/);
 
     // Invalid JSON is reported and nothing is sent.
@@ -579,11 +581,82 @@ test.describe('langstage', () => {
       allowed_decisions: ['approve', 'edit', 'reject']
     });
     await page.getByRole('button', { name: 'Edit deploy' }).click();
-    await page.getByPlaceholder('Edit args JSON...').fill('{"region": "eu-west-1"}');
+    await page.getByRole('textbox', { name: 'region' }).fill('eu-west-1');
     await page.getByRole('button', { name: 'Discard edit' }).click();
-    await expect(page.getByPlaceholder('Edit args JSON...')).toHaveCount(0);
+    await expect(page.getByRole('textbox', { name: 'region' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Approve', exact: true }).click();
     await expect.poll(() => posted).toEqual([{ decisions: [{ type: 'approve' }] }]);
+  });
+
+  test('a script is read and edited as text, not escaped JSON (gh #269)', async ({ page }) => {
+    const script = '#!/usr/bin/env bash\nset -euo pipefail\n\n# drop old archives\n' +
+      "find archive -name '*.gz' -mtime +90 -print -delete\necho \"done\"\n";
+    const posted = await openPausedTask(page, {
+      type: 'interrupt',
+      action_requests: [{
+        name: 'write_file',
+        args: { path: 'rotate.sh', content: script, mode: 493, note: 'x\u202ey' },
+        description: "Tool execution requires approval\n\nTool: write_file\nArgs: {'path': 'rotate.sh'}"
+      }],
+      review_configs: [],
+      allowed_decisions: ['approve', 'edit', 'reject']
+    });
+
+    // Read: real lines and quotes, the number says it is one, the hidden character shows.
+    const modal = page.locator('div.fixed.inset-0');
+    await expect(modal.getByLabel('content')).toHaveText(script, { useInnerText: true });
+    await expect(modal).not.toContainText('\\n');
+    await expect(modal.getByText('mode number')).toBeVisible();
+    await expect(modal.getByLabel('note')).toContainText('U+202E');
+    await expect(modal.getByText('Tool execution requires approval', { exact: true })).toBeVisible();
+
+    // Edit: Enter adds a line.
+    await page.getByRole('button', { name: 'Edit write_file' }).click();
+    const box = page.getByRole('textbox', { name: 'content' });
+    await expect(box).toHaveValue(script);
+    await box.press('Control+End');
+    await box.pressSequentially('exit 0');
+    await box.press('Enter');
+
+    // A number that isn't one is reported on its own box, and nothing is sent.
+    const mode = page.getByRole('textbox', { name: 'mode' });
+    await mode.fill('rwx');
+    await page.getByRole('button', { name: 'Approve with edits' }).click();
+    await expect(page.getByRole('alert')).toContainText('Not valid JSON');
+    await expect(mode).toHaveAttribute('aria-invalid', 'true');
+    expect(posted).toEqual([]);
+    await mode.fill('420');
+
+    // As JSON and back: the edit is kept, and an argument can be added.
+    await page.getByRole('button', { name: 'Edit as JSON' }).click();
+    const all = page.getByRole('textbox', { name: 'Arguments of write_file as JSON' });
+    const args = { path: 'rotate.sh', content: `${script}exit 0\n`, mode: 420, note: 'x\u202ey' };
+    expect(JSON.parse(await all.inputValue())).toEqual(args);
+    await all.fill(JSON.stringify({ ...args, owner: 'ops' }));
+    await page.getByRole('button', { name: 'Edit as fields' }).click();
+    await expect(page.getByRole('textbox', { name: 'owner' })).toHaveValue('ops');
+
+    await page.getByRole('button', { name: 'Approve with edits' }).click();
+    await expect.poll(() => posted).toEqual([
+      { decisions: [{ type: 'edit', edited_action: { name: 'write_file', args: { ...args, owner: 'ops' } } }] }
+    ]);
+  });
+
+  test('a long argument says how much there is, and opens in full (gh #269)', async ({ page }) => {
+    const lines = Array.from({ length: 60 }, (_, i) => `line ${i + 1}`).join('\n');
+    await openPausedTask(page, {
+      type: 'interrupt',
+      action_requests: [{ name: 'write_file', args: { content: lines } }],
+      review_configs: [],
+      allowed_decisions: ['approve']
+    });
+    const value = page.getByLabel('content', { exact: true });
+    const clipped = () => value.evaluate((el) => el.scrollHeight > el.clientHeight + 1);
+    expect(await clipped()).toBe(true);
+    await page.getByRole('button', { name: 'Scroll to read it all, or show all 60 lines' }).click();
+    expect(await clipped()).toBe(false);
+    await page.getByRole('button', { name: 'Show less' }).click();
+    expect(await clipped()).toBe(true);
   });
 
   test('a paused Board task with no allowed verbs keeps Approve and Reject', async ({ page }) => {
