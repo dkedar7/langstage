@@ -654,16 +654,20 @@ def check(agent_spec, demo, live, as_json):
     finish(0)
 
 
-def _chat_payload(content, tool_calls, outcome, *, interrupt=None, error=None) -> dict:
+def _chat_payload(
+    content, tool_calls, outcome, *, interrupt=None, error=None, interrupts=()
+) -> dict:
     """The one ``chat --json`` object, the same keys on every path (complete, paused,
     errored, failed to load), so a pipeline reads ``.outcome`` / ``.interrupt`` /
     ``.error`` without checking which keys exist. ``outcome`` and ``interrupt`` match
-    what ``POST /api/chat/complete`` returns for the same turn (gh #203)."""
+    what ``POST /api/chat/complete`` returns for the same turn (gh #203). ``interrupts``
+    lists every approval a paused turn waits on: several after parallel branches (gh #272)."""
     return {
         "content": content,
         "tool_calls": tool_calls,
         "outcome": outcome,
         "interrupt": interrupt,
+        "interrupts": list(interrupts),
         "error": error,
     }
 
@@ -708,6 +712,15 @@ def _interrupt_lines(interrupt) -> list[str]:
     if decisions:
         lines.append(f"Allowed decisions: {', '.join(str(d) for d in decisions)}")
     return lines
+
+
+def _paused_lines(result) -> list[str]:
+    """:func:`_interrupt_lines` for every approval the turn paused on (gh #272)."""
+    approvals = result.interrupts or [result.interrupt]
+    lines = [line for a in approvals for line in _interrupt_lines(a)[1:]]
+    head = "Paused: the agent is waiting for "
+    head += "a decision." if len(approvals) == 1 else f"{len(approvals)} decisions."
+    return [head, *lines]
 
 
 def _arg(value: str) -> str:
@@ -852,6 +865,7 @@ def chat(agent_spec, demo, workspace, as_json, no_context, prompt):
         payload = _chat_payload(
             result.content, result.tool_calls, result.outcome,
             interrupt=result.interrupt if paused else None, error=error,
+            interrupts=result.interrupts if paused else (),
         )
         safe_print(_json.dumps(payload, indent=2))
     else:
@@ -866,7 +880,7 @@ def chat(agent_spec, demo, workspace, as_json, no_context, prompt):
             hint = _decide_hint_lines(
                 None if demo else (agent_spec or app.config.agent_spec), demo, workspace
             )
-            safe_print("\n".join([*_interrupt_lines(result.interrupt), *hint]), file=sys.stderr)
+            safe_print("\n".join([*_paused_lines(result), *hint]), file=sys.stderr)
         elif error:
             safe_print(f"Error: {error}", file=sys.stderr)
 

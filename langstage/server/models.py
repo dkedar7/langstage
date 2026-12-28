@@ -61,7 +61,8 @@ class ChatComplete(_Schema):
     ``session_id`` the (possibly newly created) session the turn ran on, so a
     caller can continue the same thread over SSE afterwards if it wants. A turn
     that pauses on a human-review interrupt carries an extra ``outcome`` +
-    ``interrupt`` (allowed by ``extra="allow"``); an errored turn is surfaced as
+    ``interrupt`` (allowed by ``extra="allow"``), plus ``interrupts`` when parallel
+    branches paused on several; an errored turn is surfaced as
     an HTTP 500, not a 200 body (gh #101)."""
 
     session_id: str
@@ -229,7 +230,8 @@ class ConversationDetail(ConversationSummary):
     assistant entry carrying ``content``, optional ``reasoning`` and ``tool_calls``
     (``{id, name, args, status, result}``, ``status`` one of ``success`` / ``error``
     / ``pending``). ``interrupt`` is the approval the thread is paused on, in the
-    chat stream's ``interrupt`` frame shape."""
+    chat stream's ``interrupt`` frame shape; with several, its ``interrupts`` lists
+    them all, each with the ``interrupt_id`` to answer it by."""
 
     interrupt: dict[str, Any] | None = None
     messages: list[dict[str, Any]] = []

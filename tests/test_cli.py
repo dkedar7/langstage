@@ -563,7 +563,9 @@ def test_chat_json_paused_turn_has_no_hint(tmp_path):
     result = _chat(tmp_path, "--agent", _TOOLS_DEMO, "--json", "ask me")
     assert result.exit_code == 2, result.output
     payload = json.loads(result.stdout)
-    assert set(payload) == {"content", "tool_calls", "outcome", "interrupt", "error"}
+    assert set(payload) == {
+        "content", "tool_calls", "outcome", "interrupt", "interrupts", "error"}
+    assert payload["interrupts"] == [payload["interrupt"]]
     assert "To answer it" not in result.stderr
 
 

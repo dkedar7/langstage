@@ -59,6 +59,8 @@ class OneTurnResult:
     outcome: str | None = None
     error: str | None = None
     interrupt: dict[str, Any] | None = None
+    #: Every approval the turn paused on: several when parallel branches each did (gh #272).
+    interrupts: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -118,6 +120,7 @@ async def complete_turn(
         outcome=session.outcome,
         error=session.error,
         interrupt=session.interrupt,
+        interrupts=list(session.interrupts),
     )
 
 

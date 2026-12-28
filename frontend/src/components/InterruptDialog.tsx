@@ -5,11 +5,12 @@ import {
   Pencil,
   Reply,
 } from "lucide-react";
-import type { ActionRequest, InterruptEventMsg, Decision } from "../types";
+import type { ActionRequest, ApprovalAnswer, InterruptEventMsg, Decision } from "../types";
+import { answerLabel, pendingApprovals } from "../approvals";
 
 interface InterruptPanelProps {
   interrupt: InterruptEventMsg;
-  onRespond: (decisions: Decision[]) => void;
+  onRespond: (answer: ApprovalAnswer) => void;
   /** Disable every control, e.g. while a decision is being sent. */
   disabled?: boolean;
 }
@@ -28,8 +29,86 @@ function actionLabel(action: ActionRequest | string): string {
  * What an interrupt asks, and a control for each decision it allows. The chat's
  * approval dialog and a paused task on the Board both render this, so the Board
  * offers Respond and Edit when the interrupt allows them too (gh #198).
+ *
+ * When parallel branches each wait on an approval, there is one section per approval.
+ * The answers go together, by id, once every section has one (gh #272).
  */
-export function InterruptPanel({ interrupt, onRespond, disabled = false }: InterruptPanelProps) {
+export function InterruptPanel(props: InterruptPanelProps) {
+  const approvals = pendingApprovals(props.interrupt);
+  if (approvals.length === 1) return <ApprovalSection {...props} interrupt={approvals[0]} />;
+  // A different set of approvals starts over; a Board refresh of the same set doesn't.
+  const ids = approvals.map((a) => a.interrupt_id).join(" ");
+  return <ParallelApprovals key={ids} {...props} />;
+}
+
+function ParallelApprovals({ interrupt, onRespond, disabled = false }: InterruptPanelProps) {
+  const approvals = pendingApprovals(interrupt);
+  const [answers, setAnswers] = useState<Record<string, Decision[]>>({});
+  const idOf = (i: number) => approvals[i].interrupt_id ?? String(i);
+  const answered = approvals.filter((_, i) => idOf(i) in answers).length;
+
+  const answer = (id: string, decisions: Decision[]) => {
+    const next = { ...answers, [id]: decisions };
+    setAnswers(next);
+    if (approvals.every((_, i) => idOf(i) in next)) onRespond(next);
+  };
+  const reopen = (id: string) => {
+    const next = { ...answers };
+    delete next[id];
+    setAnswers(next);
+  };
+
+  return (
+    <div className="space-y-4">
+      <p className="text-xs text-[var(--color-text-muted)]">
+        {approvals.length} approvals are waiting. The agent continues once you have answered
+        all of them ({answered} of {approvals.length} answered).
+      </p>
+      {approvals.map((approval, i) => {
+        const id = idOf(i);
+        return (
+          <section
+            key={id}
+            aria-label={`Approval ${i + 1} of ${approvals.length}`}
+            className="border-t border-[var(--color-border)] pt-3"
+          >
+            {id in answers && (
+              <div className="flex items-center justify-between gap-2 text-xs text-[var(--color-text-secondary)]">
+                <span className="min-w-0 truncate">
+                  {approval.action_requests.map(actionLabel).filter(Boolean).join(", ") ||
+                    `Approval ${i + 1}`}
+                  {" · "}
+                  <span className="text-[var(--color-text)]">{answerLabel(answers[id])}</span>
+                </span>
+                <button
+                  disabled={disabled}
+                  onClick={() => reopen(id)}
+                  className="px-2 py-0.5 hover:text-[var(--color-text)] transition-colors disabled:opacity-40"
+                >
+                  Change
+                </button>
+              </div>
+            )}
+            {/* Kept mounted, so changing an answer brings back an edit in progress. */}
+            <div hidden={id in answers}>
+              <ApprovalSection
+                interrupt={approval}
+                onRespond={(decisions) => answer(id, decisions)}
+                disabled={disabled}
+              />
+            </div>
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+interface ApprovalSectionProps extends Omit<InterruptPanelProps, "onRespond"> {
+  onRespond: (decisions: Decision[]) => void;
+}
+
+function ApprovalSection({ interrupt, onRespond, disabled = false }: ApprovalSectionProps) {
   // Open edit boxes by action index, and a parse error under each (gh #267).
   const [edits, setEdits] = useState<Record<number, string>>({});
   const [editErrors, setEditErrors] = useState<Record<number, string>>({});
@@ -258,12 +337,12 @@ export function InterruptPanel({ interrupt, onRespond, disabled = false }: Inter
 
 interface InterruptDialogProps {
   interrupt: InterruptEventMsg;
-  onRespond: (decisions: Decision[]) => void;
+  onRespond: (answer: ApprovalAnswer) => void;
 }
 
 /** The chat's modal approval dialog: the {@link InterruptPanel} in an overlay. */
 export function InterruptDialog({ interrupt, onRespond }: InterruptDialogProps) {
-  const count = interrupt.action_requests.length;
+  const count = pendingApprovals(interrupt).reduce((n, a) => n + a.action_requests.length, 0);
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
       <div className="bg-[var(--color-surface)] rounded-lg shadow-xl border border-[var(--color-border)] max-w-lg w-full max-h-[80vh] overflow-y-auto">

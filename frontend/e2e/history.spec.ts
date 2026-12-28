@@ -394,6 +394,58 @@ test.describe('history', () => {
     await contextB.close();
   });
 
+  const section = (page: Page, who: string) =>
+    page.getByRole('region', { name: /^Approval \d of 2$/ }).filter({ hasText: `${who}@example.org` });
+
+  test('parallel approvals are each answered, live and reopened from History (gh #272)', async ({ browser }) => {
+    const contextA = await browser.newContext({ baseURL: BASE });
+    const a = await contextA.newPage();
+    await a.goto('/');
+    await send(a, 'parallel one');
+    await expect(section(a, 'alice')).toBeVisible({ timeout: 30_000 });
+    await expect(section(a, 'bob')).toBeVisible();
+    // Answering one keeps the dialog open, and the answer can be changed.
+    await section(a, 'alice').getByRole('button', { name: 'Reject' }).click();
+    await expect(a.getByText('1 of 2 answered')).toBeVisible();
+    await a.getByRole('button', { name: 'Change' }).click();
+    await section(a, 'alice').getByRole('button', { name: 'Approve' }).click();
+    await section(a, 'bob').getByRole('button', { name: 'Reject' }).click();
+    await expect(a.getByText('alice: approve')).toBeVisible({ timeout: 30_000 });
+    await expect(a.getByText('bob: reject')).toBeVisible();
+
+    await send(a, 'parallel two');
+    await expect(section(a, 'bob')).toBeVisible({ timeout: 30_000 });
+    await contextA.close();
+
+    const contextB = await browser.newContext({ baseURL: BASE });
+    const b = await contextB.newPage();
+    await b.goto('/');
+    await historyButton(b).click();
+    await expect(row(b, 'parallel one')).toContainText('Waiting for approval', { timeout: 20_000 });
+    await expect(row(b, 'parallel one')).not.toContainText('another window', { timeout: 20_000 });
+    await row(b, 'parallel one').getByRole('button').first().click();
+    await section(b, 'bob').getByRole('button', { name: 'Approve' }).click();
+    await section(b, 'alice').getByRole('button', { name: 'Reject' }).click();
+    await expect(b.getByText('alice: reject')).toBeVisible({ timeout: 30_000 });
+    await expect(b.getByText('bob: approve')).toBeVisible();
+    await contextB.close();
+  });
+
+  test('a Board task with parallel approvals can be answered (gh #272)', async ({ page, request }) => {
+    const created = await request.post('/api/tasks', { data: { title: 'Both mails', prompt: 'parallel task' } });
+    const { task_id } = await created.json();
+    await page.goto('/');
+    await page.getByRole('button', { name: /^Board/ }).click();
+    await page.getByText('Both mails').first().click();
+    await section(page, 'alice').getByRole('button', { name: 'Approve' }).click({ timeout: 30_000 });
+    // The modal re-reads the task every 1.5 s; the answer so far must survive that.
+    await page.waitForTimeout(2_000);
+    await expect(page.getByText('1 of 2 answered')).toBeVisible();
+    await section(page, 'bob').getByRole('button', { name: 'Approve' }).click();
+    await expect(page.getByText('bob: approve').first()).toBeVisible({ timeout: 30_000 });
+    expect((await (await request.get(`/api/tasks/${task_id}`)).json()).state).toBe('done');
+  });
+
   test('rich inline content comes back after a reload while paused, and from History (gh #265)', async ({ browser }) => {
     const context = await browser.newContext({ baseURL: BASE });
     const page = await context.newPage();

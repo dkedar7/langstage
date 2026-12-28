@@ -16,11 +16,12 @@ import type {
   TokenUsage,
   TurnUsage,
   InterruptEventMsg,
-  Decision,
+  ApprovalAnswer,
   ConnectionStatus,
   ConversationDetail,
   ViewedConversation,
 } from "../types";
+import { addApproval } from "../approvals";
 import { extractionTargetId, findExtractionTarget } from "../extraction";
 import {
   FAILED_BEFORE_RESULT,
@@ -480,7 +481,8 @@ export function useAgentStream() {
         case "interrupt":
           turnActiveRef.current = false;
           setIsStreaming(false);
-          setInterrupt(event as InterruptEventMsg);
+          // One frame per approval: keep the ones this turn already sent (gh #272).
+          setInterrupt((prev) => addApproval(prev, event as InterruptEventMsg));
           break;
 
         case "complete": {
@@ -760,7 +762,7 @@ export function useAgentStream() {
   );
 
   const respondToInterrupt = useCallback(
-    (decisions: Decision[]) => {
+    (decisions: ApprovalAnswer) => {
       if (!sessionIdRef.current) return;
 
       let pending: InterruptEventMsg | null = null;

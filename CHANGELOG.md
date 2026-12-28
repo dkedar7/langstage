@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.14.11 — 2026-12-28
+
+### Fixed
+- **Parallel approvals can be answered** (gh #272). When parallel branches (two
+  sub-agents, say) each paused for an approval, the chat and the Board showed only the
+  last one and no answer was accepted. The dialog now has a section per approval, and the
+  answers go together once each section has one; until then an answer can be changed. It
+  works the same after reopening the conversation. `POST /api/chat/interrupt` and
+  `POST /api/tasks/{id}/resume` also take `decisions` as a map from `interrupt_id` to a
+  decision list, and an answer that doesn't fit is a 400 with the reason, not a 500.
+- `POST /api/chat/complete` and `langstage chat --json` list every pending approval in
+  `interrupts` (the REST one only when there are several), and `langstage chat` prints
+  them all.
+- **History shows what ran after an approval with edits** (gh #273). A reopened chat
+  showed the model's original arguments, marked as successful.
+- Needs langstage-core 1.0.81, where a stream left unread no longer blocks its thread.
+
 ## 0.14.10 — 2026-12-27
 
 ### Fixed

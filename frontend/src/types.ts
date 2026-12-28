@@ -67,7 +67,14 @@ export interface InterruptEventMsg {
   action_requests: (ActionRequest | string)[];
   review_configs: ReviewConfig[];
   allowed_decisions: string[];
+  /** Which approval this is; the answer is keyed by it when several are pending. */
+  interrupt_id?: string | null;
+  /** Every pending approval, when parallel branches each paused on one (gh #272). */
+  interrupts?: InterruptEventMsg[];
 }
+
+/** A decision list, or, for several approvals, decision lists by `interrupt_id`. */
+export type ApprovalAnswer = Decision[] | Record<string, Decision[]>;
 
 /**
  * One thing an interrupt asks the human about. Agents name it differently:
@@ -150,7 +157,7 @@ export interface SendMessage {
 
 export interface SendInterruptResponse {
   type: "interrupt_response";
-  decisions: Decision[];
+  decisions: ApprovalAnswer;
 }
 
 export interface SendCancel {
