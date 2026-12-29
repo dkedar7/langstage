@@ -112,6 +112,26 @@ langstage run --agent my_agent.py:agent --workspace ./workspace
 langstage run --agent my_agent.py:agent --port 8080 --theme dark --title "My Agent"
 ```
 
+A complete agent file, no API key needed. It asks before it acts, and Reject stops it:
+
+```python
+# my_agent.py
+from langchain_core.messages import AIMessage
+from langgraph.graph import END, START, MessagesState, StateGraph
+from langgraph.types import interrupt
+
+def refund(state):
+    if interrupt({"question": "Send the refund?", "amount": "40 EUR"}):  # True or False
+        return {"messages": [AIMessage("Refund sent.")]}
+    return {"messages": [AIMessage("Cancelled, nothing was sent.")]}
+
+builder = StateGraph(MessagesState)
+builder.add_node("refund", refund)
+builder.add_edge(START, "refund")
+builder.add_edge("refund", END)
+agent = builder.compile()
+```
+
 ### Shorthand
 
 ```python
@@ -177,7 +197,7 @@ Point `--agent` at any compiled LangGraph graph — `langstage run --agent my_ag
 | **Rich inline content** (charts, images, DataFrames, HTML) | add the bundled tool (`from langstage.tools import display_inline`), or have any tool return the `display_inline` shape: a dict (or its JSON) with `display_type` (`html`, `image`, `plotly`, `dataframe`, `pdf`, `json`) and `data` |
 | **Canvas** tab | attach `CanvasMiddleware` to your agent |
 | **Agent self-delegation + agent-created schedules** | add the host tools — `from langstage import LANGSTAGE_TOOLS` → `tools=[*my_tools, *LANGSTAGE_TOOLS]` |
-| **Human-in-the-loop review** | use LangGraph `interrupt()` (or deepagents `interrupt_on=...`) |
+| **Human-in-the-loop review** | use LangGraph `interrupt()` (or deepagents `interrupt_on=...`). Your own `interrupt()` returns `True` for Approve, `False` for Reject and the typed text for Respond; add `"allowed_decisions": ["approve", "reject"]` to its payload to get `{"decisions": [...]}` instead |
 
 **Preflight your agent** with the built-in doctor — it loads your spec and reports exactly what will and won't light up:
 

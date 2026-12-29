@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.16.0 — 2026-12-29
+
+### Changed
+- **Reject no longer runs the action** of an agent that uses LangGraph's documented
+  `if interrupt(...):` (gh #276), in the chat and on the Board. The answer was always
+  `{"decisions": [{"type": "reject"}]}`, which is true in an `if`. Your own `interrupt()` now
+  returns `True` for Approve, `False` for Reject, the typed text for Respond and the edited
+  arguments for Edit.
+- **If your graph reads `interrupt(...)["decisions"]`,** add
+  `"allowed_decisions": ["approve", "reject"]` to the interrupt payload to keep the list.
+  Until you do, the turn ends in an error that says so and the action doesn't run.
+  `interrupt_on` / `HumanInTheLoopMiddleware` approvals are unchanged.
+
+### Docs
+- The README has a complete, keyless agent file with an approval.
+
 ## 0.15.0 — 2026-12-28
 
 ### Added
