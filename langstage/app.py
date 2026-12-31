@@ -15,6 +15,7 @@ import uvicorn
 from langstage_core import load_agent_spec
 from langstage_core.console import safe_print
 from langstage.config import AppConfig
+from langstage.server.lock import WorkspaceLock
 from langstage.server.main import CHECKPOINT_DB, create_fastapi_app
 from langstage.server.shutdown import GRACEFUL_SHUTDOWN_TIMEOUT
 from langstage.server.shutdown import Server as ShutdownAwareServer
@@ -366,7 +367,18 @@ class CoworkApp:
 
         **Working directory**: the script / CLI path makes the workspace the process
         cwd (ADR 0006). The notebook path leaves the kernel's cwd unchanged (gh #156).
+
+        One server runs per workspace: a second raises
+        :class:`~langstage.server.lock.WorkspaceInUseError` (gh #280).
         """
+        lock = WorkspaceLock(self.config.workspace_root.resolve())
+        try:
+            return self._run(lock, open_browser)
+        except BaseException:
+            lock.release()
+            raise
+
+    def _run(self, lock: WorkspaceLock, open_browser: bool):
         app = self.create_server()
         in_notebook = _in_running_event_loop()
         # ADR 0006's chdir is for a process the server owns (script / CLI). A notebook
@@ -402,12 +414,16 @@ class CoworkApp:
 
         log_level = "debug" if self.config.debug else "info"
         if not in_notebook:
-            _serve_blocking(app, host=self.config.host, port=self.config.port, log_level=log_level)
+            with lock:
+                _serve_blocking(app, host=self.config.host, port=self.config.port,
+                                log_level=log_level)
             return None
 
-        return self._serve_in_background(app, url, log_level)
+        return self._serve_in_background(app, url, log_level, lock)
 
-    def _serve_in_background(self, app, url: str, log_level: str) -> "BackgroundServer":
+    def _serve_in_background(
+        self, app, url: str, log_level: str, lock: WorkspaceLock
+    ) -> "BackgroundServer":
         """Serve on a daemon thread with its own event loop (notebook path, gh #87).
 
         The thread gets a fresh loop via ``Server.run()`` → ``asyncio.run()``, so it
@@ -429,6 +445,8 @@ class CoworkApp:
                 # it so a notebook doesn't get an unhandled-thread traceback; the
                 # started-check below turns it into a clean, actionable error.
                 pass
+            finally:
+                lock.release()
 
         thread = threading.Thread(target=_serve, daemon=True, name="langstage-server")
         thread.start()

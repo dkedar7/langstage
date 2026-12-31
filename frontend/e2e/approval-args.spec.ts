@@ -4,6 +4,7 @@ import {
   hiddenCharacters,
   jsonEdit,
   kindOf,
+  requestText,
   shownDescription,
   startEdit,
   visiblePieces,
@@ -97,4 +98,27 @@ test("LangChain's default description loses its raw copy of the arguments", () =
   expect(shownDescription(raw, 'other')).toBe(raw);
   expect(shownDescription('Write it', 'write_file')).toBe('Write it');
   expect(shownDescription(undefined, 'write_file')).toBe('');
+});
+
+test.describe("what a request says besides its arguments (gh #279)", () => {
+  test("a graph's own question and its values", () => {
+    expect(requestText({ question: 'Refund?', amount: 129.5 }, '')).toEqual({
+      text: 'Refund?',
+      details: { amount: 129.5 }
+    });
+    expect(requestText({ total: 3 }, '')).toEqual({ text: '', details: { total: 3 } });
+    expect(requestText({ description: 'Send it?', question: 'Sure?' }, '')).toEqual({
+      text: 'Send it?',
+      details: { question: 'Sure?' }
+    });
+  });
+
+  test('a named action shows its other values, and only those', () => {
+    const args = { to: 'a' };
+    expect(requestText({ name: 'send', args, description: 'Send it' }, 'send')).toEqual({ text: 'Send it' });
+    expect(requestText({ action: 'refund', order: 'A-17' }, 'refund')).toEqual({
+      text: '',
+      details: { order: 'A-17' }
+    });
+  });
 });

@@ -160,6 +160,36 @@ test.describe('langstage', () => {
     await expect(answer).toHaveCount(0);
   });
 
+  test("shows all of a graph's own question, from its start", async ({ page }) => {
+    // The README agent's `interrupt({"question": ..., "amount": ...})` names no action, and
+    // was a blank box above Approve (gh #279). The long text checks the dialog isn't
+    // scrolled down to the Respond box when it opens.
+    await page.route('**/api/stream*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'text/event-stream',
+        body: sse([
+          { type: 'session_init', session_id: 'e2e-question' },
+          {
+            type: 'interrupt',
+            action_requests: [
+              { question: 'Send the refund?', amount: '40 EUR' },
+              ...[1, 2, 3].map((n) => ({ name: `letter_${n}`, args: { text: 'line\n'.repeat(20) } }))
+            ],
+            review_configs: [],
+            allowed_decisions: ['approve', 'reject', 'respond']
+          }
+        ])
+      })
+    );
+
+    await page.goto('/');
+
+    await expect(page.getByText('Send the refund?', { exact: true })).toBeInViewport();
+    await expect(page.getByText('40 EUR', { exact: true })).toBeInViewport();
+    await expect(page.getByRole('textbox', { name: 'Your response' })).toBeFocused();
+  });
+
   test('shows the text of a bare-string interrupt', async ({ page }) => {
     // `interrupt("What is your name?")` reaches the wire as a string action request,
     // with core's default decisions. The question must show, not a blank card.

@@ -212,6 +212,17 @@ export function TaskDetailModal({ taskId, onClose }: TaskDetailModalProps) {
     await post("message", { message: msg });
   };
 
+  // Escape closes the window, as in the other popovers, unless there is typing to lose.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const box = e.target as HTMLInputElement | HTMLTextAreaElement;
+      if (e.key === "Escape" && !e.isComposing && !(/^(INPUT|TEXTAREA)$/.test(box.tagName) && box.value))
+        onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   const messages = reduceEvents(events, task?.state);
   const isReview = task?.state === "review_needed";
   const isTerminal = task ? TERMINAL.has(task.state) : false;
