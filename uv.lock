@@ -19,7 +19,7 @@ wheels = [
 
 [[package]]
 name = "ag-ui-langgraph"
-version = "0.0.45"
+version = "0.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "ag-ui-a2ui-toolkit" },
@@ -29,9 +29,9 @@ dependencies = [
     { name = "langgraph" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/cf/f8/4c3addf0b8153bf5fce1fe65e8e533db17f3c156f4af5155d98b30867602/ag_ui_langgraph-0.0.45.tar.gz", hash = "sha256:a275fec2a8f03bebd3c729504199159e8864aadd04abf315024f2152f2f25f51", size = 375447, upload-time = "2026-09-09T15:22:31.921Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/09/b1/ed455acf11a6e2342832066f8883003e3fd0864bd07f98d4690df91697e6/ag_ui_langgraph-0.2.0.tar.gz", hash = "sha256:1e8c96f71af2089d5d89e057390532f84f453ee50d297caddfc356229c9ef4df", size = 446059, upload-time = "2026-12-20T23:47:04.583Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b3/a0/75149ab9c9f21a9e8f620cd10db0d7672d52e184becae605356bf2e0947e/ag_ui_langgraph-0.0.45-py3-none-any.whl", hash = "sha256:f3db2b1a0b33916deafd5383f337a945b234f4bf72eb34a94b08270e30cc1be4", size = 113812, upload-time = "2026-09-09T15:22:30.558Z" },
+    { url = "https://files.pythonhosted.org/packages/91/5e/76f55ce16443a2182c5f88eb3d6cee382c6c10f8faa227237e87b261301c/ag_ui_langgraph-0.2.0-py3-none-any.whl", hash = "sha256:d0b30b47d8116a903e6921d77e84a638c880a9a42cb6b4d549df79f8bdf3f0f8", size = 129423, upload-time = "2026-12-20T23:47:03.447Z" },
 ]
 
 [package.optional-dependencies]
@@ -1005,7 +1005,7 @@ wheels = [
 
 [[package]]
 name = "langstage"
-version = "0.15.0"
+version = "0.17.0"
 source = { editable = "." }
 dependencies = [
     { name = "aiosqlite" },
@@ -1050,8 +1050,8 @@ requires-dist = [
     { name = "langchain", specifier = ">=1.0" },
     { name = "langgraph", specifier = ">=1.0" },
     { name = "langgraph-checkpoint-sqlite", specifier = ">=2.0" },
-    { name = "langstage-core", extras = ["agui"], specifier = ">=1.0.83" },
-    { name = "langstage-core", extras = ["agui"], marker = "extra == 'agui'", specifier = ">=1.0.83" },
+    { name = "langstage-core", extras = ["agui"], specifier = ">=1.1.2" },
+    { name = "langstage-core", extras = ["agui"], marker = "extra == 'agui'", specifier = ">=1.1.2" },
     { name = "pydantic", specifier = ">=2.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24" },
@@ -1065,14 +1065,14 @@ provides-extras = ["deepagents", "agui", "dev"]
 
 [[package]]
 name = "langstage-core"
-version = "1.0.83"
+version = "1.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "langchain-core" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7e/4b/efb4f337e7e826605cd6e2b5e671c1e49f4a146f8f2860d9031a10e8f218/langstage_core-1.0.83.tar.gz", hash = "sha256:78b7cecd493a6aa90e92adb2b8617af8ce60d88110f0236bd88784476bb0f173", size = 500207, upload-time = "2026-12-28T22:08:51.549Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/11/15/f91f601e189efa376bb1f2e944fd8393c33ef2347c6e52c40940eb2c0740/langstage_core-1.1.2.tar.gz", hash = "sha256:87ace92327e1f6002b047aa489de9b0bf3fa6569cad00e596a0bb581a4fbe085", size = 517181, upload-time = "2026-12-31T13:19:58.862Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/32/c2/a28bb1a4f9575d9d43cdbe88766d62ce85fc3dfd17aef73c9f0585632bf5/langstage_core-1.0.83-py3-none-any.whl", hash = "sha256:72d36d6bf910bd2e6f385a1423ce8400d6596e811a773addb9694eb9d9eca99d", size = 165898, upload-time = "2026-12-28T22:08:52.559Z" },
+    { url = "https://files.pythonhosted.org/packages/c0/dc/dab26870d28fd06b3d06ef370e7bd43f6d77905604c822e5baa256b0658d/langstage_core-1.1.2-py3-none-any.whl", hash = "sha256:effa02f49dba825afe35c9e8bb3e2ffaadc4d1c3ac4428934aa42ec9ceb08c22", size = 174151, upload-time = "2026-12-31T13:19:57.751Z" },
 ]
 
 [package.optional-dependencies]

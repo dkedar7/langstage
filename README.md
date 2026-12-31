@@ -1,12 +1,15 @@
 # LangStage
 
-**The web stage for your LangGraph agent.** A chat workspace for [LangGraph](https://github.com/langchain-ai/langgraph) and [deepagents](https://github.com/langchain-ai/deepagents) agents — real-time streaming, a workspace file browser, scheduled runs, and a canvas for visualizations.
-
-> Renamed from **cowork-dash** (the old package name now just installs this one, and the `cowork-dash` command still works).
+**A web app for your LangGraph agent, with no front-end code.** Point it at a compiled graph from [LangGraph](https://github.com/langchain-ai/langgraph) or [deepagents](https://github.com/langchain-ai/deepagents) and you get a chat with live tool calls, a file browser, a task board and schedules.
 
 <p align="center">
-  <img src="assets/header.svg" alt="langstage — the web stage for your LangGraph agent" width="100%" />
+  <img src="https://raw.githubusercontent.com/dkedar7/langstage/main/assets/header.svg" alt="langstage — the web stage for your LangGraph agent" width="100%" />
 </p>
+
+- **Approvals that wait for you.** When your graph calls `interrupt()`, the chat shows what the agent wants to do. The question is still there after you reload the page or restart the server.
+- **Work that runs without you.** Give a task to a background copy of the agent, or put it on a schedule, and answer its questions from the board.
+- **Your graph stays as it is.** No decorators or message handlers. Any `CompiledGraph` works, including a multi-agent supervisor.
+- **One agent, several places.** The same file also runs in [JupyterLab, the terminal and VS Code](#every-stage-for-your-langgraph-agent).
 
 <p align="center">
   <img src="https://dkedar7.github.io/langstage-docs/assets/demos/web.gif" alt="Animated demo: the web app streams a reply with a tool call, then runs a task delegated from the Board tab" width="800" />
@@ -14,37 +17,45 @@
 
 <p align="center"><sub>The keyless demo agent (<code>langstage run -a langstage_core.demo.tools:graph</code>), recorded by CI against the latest release. <a href="https://dkedar7.github.io/langstage-docs/stages/web/">Docs for the web stage</a></sub></p>
 
-**Stack**: Python (FastAPI, chat over Server-Sent Events) backend, React (TypeScript + Vite) frontend.
-
-## Every stage for your LangGraph agent
-
-langstage is the web stage (and namesake) of the **LangStage family**: write your agent once — any LangGraph `CompiledGraph`, from a single ReAct agent to a multi-agent supervisor — and run it on every stage with the same spec string (`module:attr` or `path/to/file.py:attr`), the same `langstage.toml` config file, and the same `LANGSTAGE_*` environment variables.
-
-<p align="center">
-  <a href="https://dkedar7.github.io/langstage-docs/"><img src="https://dkedar.com/media/langstage/langstage-cube.gif" alt="Animated overview: you define one LangGraph agent, and six LangStage faces assemble into a cube around it: a web app, a terminal, a notebook, an editor, an agent that learns, and your own app" width="800" /></a>
-</p>
-
-> **Multi-agent works out of the box.** A supervisor, swarm, or crew compiles to the same `CompiledStateGraph` langstage loads, so its routing and hand-offs stream just like a single agent — no extra setup. See [Running a multi-agent supervisor](https://dkedar7.github.io/langstage-docs/guides/multi-agent-supervisor/).
-
-| Stage | Package | Try it |
-|---|---|---|
-| Web app | langstage | **you are here** |
-| JupyterLab | [langstage-jupyter](https://github.com/dkedar7/langstage-jupyter) | `pip install langstage-jupyter`, then the chat sidebar in `jupyter lab` |
-| Terminal | [langstage-cli](https://github.com/dkedar7/langstage-cli) | `langstage-cli -a my_agent.py:graph` |
-| VS Code | [langstage-vscode](https://github.com/dkedar7/langstage-vscode) | install **LangStage** from the Marketplace or Open VSX: a standalone chat panel that also runs in Cursor and VSCodium |
-| Reference agent | [langstage-hermes](https://github.com/dkedar7/langstage-hermes) | `LANGSTAGE_AGENT_SPEC=langstage_hermes.agent:graph` on any stage |
-| Shared core | [langstage-core](https://github.com/dkedar7/langstage-core) | AG-UI streaming bridge + config resolver behind every stage |
-
-### Serve over AG-UI
-
-This surface's agent — any LangGraph `CompiledGraph` — can also be served over the [AG-UI protocol](https://github.com/dkedar7/langstage-core) for use with AG-UI compatible clients:
+## Quick start
 
 ```bash
-pip install "langstage-core[agui]"
-langstage-agui --agent my_agent.py:graph
+pip install langstage
 ```
 
-📖 **Full documentation:** <https://dkedar7.github.io/langstage-docs/>
+A complete agent, no API key needed. It asks before it acts, and Reject stops it:
+
+```python
+# my_agent.py
+from langchain_core.messages import AIMessage
+from langgraph.graph import END, START, MessagesState, StateGraph
+from langgraph.types import interrupt
+
+def refund(state):
+    if interrupt({"question": "Send the refund?", "amount": "40 EUR"}):  # True or False
+        return {"messages": [AIMessage("Refund sent.")]}
+    return {"messages": [AIMessage("Cancelled, nothing was sent.")]}
+
+builder = StateGraph(MessagesState)
+builder.add_node("refund", refund)
+builder.add_edge(START, "refund")
+builder.add_edge("refund", END)
+agent = builder.compile()
+```
+
+```bash
+langstage run --agent my_agent.py:agent
+```
+
+Your browser opens the app. Send any message, and the agent asks before it sends the refund.
+
+To look around without writing an agent, run `langstage run --demo`: the full app with a built-in echo agent, also without a key.
+
+📖 **Full documentation:** <https://dkedar7.github.io/langstage-docs/>. Choosing between tools? [LangStage, Chainlit or Agent Chat UI?](https://dkedar7.github.io/langstage-docs/chat-ui-comparison/) compares the same agent on each.
+
+> **Note:** running `langstage run` with no `--demo` and no `--agent` falls
+> back to the built-in default agent, which requires the `deepagents` extra.
+> Install it with `pip install "langstage[deepagents]"`.
 
 ## Features
 
@@ -68,26 +79,7 @@ langstage-agui --agent my_agent.py:graph
 - **Theming** — light, dark, and system-auto modes
 - **Customization** — title, subtitle, welcome message, agent name, and custom icon
 
-## Installation
-
-```bash
-pip install langstage
-```
-
-## Quick Start
-
-### No agent or API key yet?
-
-```bash
-langstage run --demo
-```
-
-launches the full UI against a built-in keyless echo agent, so you can explore the surface before wiring up a real agent.
-
-> **Note:** running `langstage run` with no `--demo` and no `--agent` falls
-> back to the built-in default agent, which requires the `deepagents` extra.
-> Install it with `pip install "langstage[deepagents]"`, or use `--demo`
-> above for a zero-setup path that needs no extra install.
+## More ways to run it
 
 ### From Python
 
@@ -110,26 +102,6 @@ langstage run --agent my_agent.py:agent --workspace ./workspace
 
 # With options
 langstage run --agent my_agent.py:agent --port 8080 --theme dark --title "My Agent"
-```
-
-A complete agent file, no API key needed. It asks before it acts, and Reject stops it:
-
-```python
-# my_agent.py
-from langchain_core.messages import AIMessage
-from langgraph.graph import END, START, MessagesState, StateGraph
-from langgraph.types import interrupt
-
-def refund(state):
-    if interrupt({"question": "Send the refund?", "amount": "40 EUR"}):  # True or False
-        return {"messages": [AIMessage("Refund sent.")]}
-    return {"messages": [AIMessage("Cancelled, nothing was sent.")]}
-
-builder = StateGraph(MessagesState)
-builder.add_node("refund", refund)
-builder.add_edge(START, "refund")
-builder.add_edge("refund", END)
-agent = builder.compile()
 ```
 
 ### Shorthand
@@ -475,6 +447,8 @@ Browser  <--SSE / REST-->  FastAPI  <--SessionAdapter (AG-UI bridge, langstage-c
                                /api/tasks       (async task board)
 ```
 
+**Stack**: Python (FastAPI, chat over Server-Sent Events) backend, React (TypeScript + Vite) frontend.
+
 Every chat turn streams through langstage-core's `SessionAdapter`, which runs the graph via the in-process AG-UI adapter and relays its frames to the browser over SSE. The frontend is pre-built and bundled into the Python package as static files. No Node.js required at runtime.
 
 ## REST API
@@ -519,6 +493,36 @@ npm install
 npm run build    # outputs to langstage/static/
 npm run dev      # dev server with hot reload (proxy to backend on :8050)
 ```
+
+## Every stage for your LangGraph agent
+
+langstage is the web stage (and namesake) of the **LangStage family**: write your agent once — any LangGraph `CompiledGraph`, from a single ReAct agent to a multi-agent supervisor — and run it on every stage with the same spec string (`module:attr` or `path/to/file.py:attr`), the same `langstage.toml` config file, and the same `LANGSTAGE_*` environment variables.
+
+<p align="center">
+  <a href="https://dkedar7.github.io/langstage-docs/"><img src="https://dkedar.com/media/langstage/langstage-cube.gif" alt="Animated overview: you define one LangGraph agent, and six LangStage faces assemble into a cube around it: a web app, a terminal, a notebook, an editor, an agent that learns, and your own app" width="800" /></a>
+</p>
+
+> **Multi-agent works out of the box.** A supervisor, swarm, or crew compiles to the same `CompiledStateGraph` langstage loads, so its routing and hand-offs stream just like a single agent — no extra setup. See [Running a multi-agent supervisor](https://dkedar7.github.io/langstage-docs/guides/multi-agent-supervisor/).
+
+| Stage | Package | Try it |
+|---|---|---|
+| Web app | langstage | **you are here** |
+| JupyterLab | [langstage-jupyter](https://github.com/dkedar7/langstage-jupyter) | `pip install langstage-jupyter`, then the chat sidebar in `jupyter lab` |
+| Terminal | [langstage-cli](https://github.com/dkedar7/langstage-cli) | `langstage-cli -a my_agent.py:graph` |
+| VS Code | [langstage-vscode](https://github.com/dkedar7/langstage-vscode) | install **LangStage** from the Marketplace or Open VSX: a standalone chat panel that also runs in Cursor and VSCodium |
+| Reference agent | [langstage-hermes](https://github.com/dkedar7/langstage-hermes) | `LANGSTAGE_AGENT_SPEC=langstage_hermes.agent:graph` on any stage |
+| Shared core | [langstage-core](https://github.com/dkedar7/langstage-core) | AG-UI streaming bridge + config resolver behind every stage |
+
+### Serve over AG-UI
+
+This surface's agent — any LangGraph `CompiledGraph` — can also be served over the [AG-UI protocol](https://github.com/dkedar7/langstage-core) for use with AG-UI compatible clients:
+
+```bash
+pip install "langstage-core[agui]"
+langstage-agui --agent my_agent.py:graph
+```
+
+Renamed from **cowork-dash**: the old package name now just installs this one, and the `cowork-dash` command still works.
 
 ## License
 
