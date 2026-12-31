@@ -9,6 +9,7 @@ from langstage_core.console import console_safe, safe_print
 from langstage.agent_tools import agent_tool_names as _agent_tool_names
 from langstage.app import CoworkApp
 from langstage.config import AppConfig
+from langstage.server.lock import WorkspaceInUseError
 
 # The keyless echo agent shipped with the shared core - see `--demo`.
 DEMO_AGENT_SPEC = "langstage_core.demo.stub:graph"
@@ -217,6 +218,12 @@ def run(agent_spec, demo, workspace, port, host, debug, title, subtitle, welcome
         raise click.ClickException(reason)
     try:
         app.run(open_browser=not no_browser)
+    except WorkspaceInUseError as e:
+        raise click.ClickException(str(e)) from e
+    except KeyboardInterrupt:
+        # uvicorn raises the Ctrl+C again after a clean shutdown; click would turn it into
+        # "Aborted!" and exit 1, which means "couldn't start".
+        return
     except SystemExit as e:
         # uvicorn exits 3 (STARTUP_FAILURE) when startup fails after the probe (a race
         # on the port, a lifespan error). Map any non-zero code to the family's 1.
@@ -677,6 +684,13 @@ def _indented(text, prefix: str) -> str:
     return "\n".join(prefix + line for line in str(text).splitlines() or [""])
 
 
+# What `_interrupt_lines` prints on its own, or that only the machinery reads.
+_REQUEST_KEYS = frozenset({
+    "tool", "action", "name", "description", "args", "type", "id", "tool_call_id",
+    "interrupt_id", "allowed_decisions", "review_configs",
+})
+
+
 def _interrupt_lines(interrupt) -> list[str]:
     """What a paused turn is waiting for, as the lines human-mode ``chat`` prints:
     each action request (its name, description and arguments, or the bare text of an
@@ -684,7 +698,8 @@ def _interrupt_lines(interrupt) -> list[str]:
 
     A request names itself ``tool``, ``action`` (the HumanInterrupt / ``ask_user``
     shape) or ``name`` (LangChain's HITL middleware), the same keys the web chat's
-    approval dialog reads.
+    approval dialog reads. Any other value in the request is printed too: a graph's own
+    ``interrupt({"question": ..., "amount": ...})`` names no action (gh #279).
     """
     import json as _json
 
@@ -708,6 +723,10 @@ def _interrupt_lines(interrupt) -> list[str]:
                 lines.append(_indented(f"{key}: {shown}", detail_prefix))
         elif args is not None:
             lines.append(_indented(_json.dumps(args, default=str), detail_prefix))
+        for key, value in request.items():
+            if key not in _REQUEST_KEYS and value is not None:
+                shown = value if isinstance(value, str) else _json.dumps(value, default=str)
+                lines.append(_indented(f"{key}: {shown}", detail_prefix))
     decisions = interrupt.get("allowed_decisions") or []
     if decisions:
         lines.append(f"Allowed decisions: {', '.join(str(d) for d in decisions)}")

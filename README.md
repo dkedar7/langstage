@@ -194,7 +194,7 @@ Point `--agent` at any compiled LangGraph graph — `langstage run --agent my_ag
 | Feature | How |
 | --- | --- |
 | **Plan** tab populates | agent exposes `write_todos` (for example via DeepAgents `TodoListMiddleware`) |
-| **Rich inline content** (charts, images, DataFrames, HTML) | add the bundled tool (`from langstage.tools import display_inline`), or have any tool return the `display_inline` shape: a dict (or its JSON) with `display_type` (`html`, `image`, `plotly`, `dataframe`, `pdf`, `json`) and `data` |
+| **Rich inline content** (charts, images, DataFrames, HTML) | add the bundled tool (`from langstage.tools import display_inline`; the agent calls it with a file, `display_inline(file_path="report.csv")`), or have any tool return the `display_inline` shape: a dict (or its JSON) with `display_type` (`html`, `image`, `plotly`, `dataframe`, `pdf`, `json`) and `data` |
 | **Canvas** tab | attach `CanvasMiddleware` to your agent |
 | **Agent self-delegation + agent-created schedules** | add the host tools — `from langstage import LANGSTAGE_TOOLS` → `tools=[*my_tools, *LANGSTAGE_TOOLS]` |
 | **Human-in-the-loop review** | use LangGraph `interrupt()` (or deepagents `interrupt_on=...`). Your own `interrupt()` returns `True` for Approve, `False` for Reject and the typed text for Respond; add `"allowed_decisions": ["approve", "reject"]` to its payload to get `{"decisions": [...]}` instead |
@@ -306,7 +306,7 @@ Task REST API: `GET /api/tasks`, `POST /api/tasks` (delegate), `GET /api/tasks/{
 
 Schedules (cron) REST API: `GET /api/cron`, `POST /api/cron` (create), `DELETE /api/cron/{id}`, and `POST /api/cron/{id}/run` (run now → enqueues a task). (The Schedules tab drives these; note the path is `/api/cron`, not `/api/schedules`.) `POST /api/cron` takes exactly `name`, `cron`, and `prompt`; any other field, including `enabled`, is rejected with 422. Schedules can't be paused: delete one and create it again later.
 
-> **Single-process:** run one server worker. The atomic task claim and the worker pool are scoped to one process; multiple uvicorn workers would double-run tasks.
+> **Single-process:** run one server per workspace, with one worker. A second `langstage run` in the same workspace exits with a message. The atomic task claim and the worker pool are scoped to one process; multiple uvicorn workers would double-run tasks.
 
 ## Configuration
 

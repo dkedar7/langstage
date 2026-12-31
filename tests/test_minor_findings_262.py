@@ -1,0 +1,30 @@
+"""Small findings from gh #262, and what `chat` prints for a graph's own question (gh #279)."""
+import sys
+
+from langstage.cli import _interrupt_lines
+from langstage.tools import _process_csv_for_display
+from langstage.workspace.file_manager import FileManager
+
+
+def test_a_csv_is_a_table_without_pandas(monkeypatch):
+    monkeypatch.setitem(sys.modules, "pandas", None)  # `import pandas` raises ImportError
+    shown = _process_csv_for_display('shop,note\nKroger,"<b>, ok"\nAldi\n', ",", "Shops")
+    assert shown["display_type"] == "dataframe" and shown["error"] is None
+    assert shown["data"]["records"] == [{"shop": "Kroger", "note": "<b>, ok"}, {"shop": "Aldi", "note": ""}]
+    assert "&lt;b&gt;, ok" in shown["data"]["html"] and "<b>" not in shown["data"]["html"]
+    assert shown["preview"]["total_rows"] == 2
+
+
+def test_a_renamed_upload_keeps_the_callers_path_style(tmp_path):
+    files = FileManager(tmp_path)
+    files.save_upload("new/report.py", b"1")
+    assert files.save_upload("new/report.py", b"2", unique=True)["path"] == "new/report (1).py"
+    assert files.save_upload("/new/report.py", b"3", unique=True)["path"] == "/new/report (2).py"
+
+
+def test_chat_prints_all_of_a_graphs_own_question():
+    lines = _interrupt_lines({
+        "action_requests": [{"question": "Refund?", "amount": 129.5}],
+        "allowed_decisions": ["approve", "reject"],
+    })
+    assert "  question: Refund?" in lines and "  amount: 129.5" in lines

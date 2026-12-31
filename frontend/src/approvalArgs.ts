@@ -78,6 +78,36 @@ export function jsonEdit(args: unknown): ArgsEdit {
   return { mode: "json", text: json(args ?? {}) };
 }
 
+const DESCRIBED_KEYS = new Set([
+  "tool", "action", "name", "args", "description", "type", "id", "tool_call_id",
+  "interrupt_id", "allowed_decisions", "review_configs",
+]);
+const QUESTION_KEYS = ["question", "message", "prompt", "title"];
+
+/**
+ * What a request says besides its name and arguments. A graph's own
+ * `interrupt({"question": "Refund?", "amount": 129.5})` names no action, so without this
+ * its approval was a blank box above Approve (gh #279). `question` reads as the text;
+ * `details` is every other value, for a named action too.
+ */
+export function requestText(action: object, name: string): { text: string; details?: Args } {
+  const request = action as Args;
+  const details = Object.fromEntries(
+    Object.entries(request).filter(([key]) => !DESCRIBED_KEYS.has(key))
+  );
+  let text = "";
+  if (typeof request.description === "string") text = shownDescription(request.description, name);
+  else if (request.description != null) details.description = request.description;
+  if (!text && !name) {
+    const key = QUESTION_KEYS.find((k) => typeof details[k] === "string" && details[k]);
+    if (key) {
+      text = details[key] as string;
+      delete details[key];
+    }
+  }
+  return Object.keys(details).length ? { text, details } : { text };
+}
+
 /** Start an edit: a box per argument when there are named ones, else JSON. */
 export function startEdit(args: unknown): ArgsEdit {
   const named = namedArgs(args);

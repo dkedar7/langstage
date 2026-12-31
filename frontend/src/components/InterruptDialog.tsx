@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Check,
   X,
@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import type { ActionRequest, ApprovalAnswer, InterruptEventMsg, Decision } from "../types";
 import { answerLabel, pendingApprovals } from "../approvals";
-import { editedArgs, shownDescription, startEdit, type ArgsEdit } from "../approvalArgs";
+import { editedArgs, requestText, startEdit, type ArgsEdit } from "../approvalArgs";
 import { ArgsEditor, ArgsView } from "./ApprovalArgs";
 
 interface InterruptPanelProps {
@@ -117,6 +117,9 @@ function ApprovalSection({ interrupt, onRespond, disabled = false }: ApprovalSec
     Record<number, { key: string | null; error: string }>
   >({});
   const [response, setResponse] = useState("");
+  const responseBox = useRef<HTMLInputElement>(null);
+  // Without scrolling: the box is below the actions, and they should be read first.
+  useEffect(() => responseBox.current?.focus({ preventScroll: true }), []);
   // An interrupt that names no verbs keeps the old Approve/Reject pair, so there is
   // always a way forward.
   const allowed = new Set(
@@ -127,7 +130,12 @@ function ApprovalSection({ interrupt, onRespond, disabled = false }: ApprovalSec
 
   const openEdit = (idx: number) => {
     const action = interrupt.action_requests[idx];
-    const args = typeof action === "object" ? action.args : undefined;
+    const name = actionLabel(action);
+    // A request that names no action is edited as the values it shows.
+    const args =
+      typeof action !== "object"
+        ? undefined
+        : (action.args ?? (name ? undefined : requestText(action, name).details));
     setEdits((prev) => ({ ...prev, [idx]: startEdit(args) }));
   };
 
@@ -225,9 +233,15 @@ function ApprovalSection({ interrupt, onRespond, disabled = false }: ApprovalSec
                 </p>
               ) : (
                 <>
-                  {shownDescription(action.description, actionLabel(action)) && (
-                    <p className="text-xs text-[var(--color-text-secondary)] mb-2 leading-relaxed whitespace-pre-wrap">
-                      {shownDescription(action.description, actionLabel(action))}
+                  {requestText(action, actionLabel(action)).text && (
+                    <p
+                      className={`${
+                        actionLabel(action)
+                          ? "text-xs text-[var(--color-text-secondary)]"
+                          : "text-sm text-[var(--color-text)]"
+                      } mb-2 leading-relaxed whitespace-pre-wrap`}
+                    >
+                      {requestText(action, actionLabel(action)).text}
                     </p>
                   )}
                   {idx in edits ? (
@@ -243,7 +257,10 @@ function ApprovalSection({ interrupt, onRespond, disabled = false }: ApprovalSec
                       onDiscard={() => closeEdit(idx)}
                     />
                   ) : (
-                    <ArgsView args={action.args} />
+                    <>
+                      <ArgsView args={action.args} />
+                      <ArgsView args={requestText(action, actionLabel(action)).details} />
+                    </>
                   )}
                 </>
               )}
@@ -271,13 +288,13 @@ function ApprovalSection({ interrupt, onRespond, disabled = false }: ApprovalSec
           className="flex gap-2"
         >
           <input
+            ref={responseBox}
             type="text"
             value={response}
             onChange={(e) => setResponse(e.target.value)}
             aria-label="Your response"
             placeholder="Type your response..."
             disabled={disabled}
-            autoFocus
             className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-[var(--color-surface-3)] border border-[var(--color-border)] rounded focus:outline-none focus:border-[var(--color-text-muted)] text-[var(--color-text)] placeholder:text-[var(--color-text-muted)]"
           />
           <button

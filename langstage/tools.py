@@ -1323,9 +1323,7 @@ def _display_inline_impl(
                     return _process_file_for_display(file_path, workspace_root, title, "csv")
                 # Parse CSV string
                 try:
-                    import pandas as pd
-                    df = pd.read_csv(io.StringIO(file_path))
-                    return _process_dataframe_for_display(df, title)
+                    return _process_csv_for_display(file_path, ",", title)
                 except Exception as e:
                     result["display_type"] = "text"
                     result["data"] = file_path
@@ -1620,11 +1618,8 @@ def _process_file_for_display(
         content, is_text, error = read_file_content(workspace_root, file_path)
         if content:
             try:
-                import pandas as pd
-                import io
                 sep = '\t' if ext == '.tsv' else ','
-                df = pd.read_csv(io.StringIO(content), sep=sep)
-                df_result = _process_dataframe_for_display(df, title)
+                df_result = _process_csv_for_display(content, sep, title)
                 df_result["filename"] = result["filename"]
                 df_result["file_path"] = file_path
                 df_result["downloadable"] = True
@@ -1677,6 +1672,51 @@ def _process_file_for_display(
     result["status"] = "error"
     result["error"] = error or "Could not read file"
     return result
+
+
+def _process_csv_for_display(text: str, sep: str, title: Optional[str]) -> Dict[str, Any]:
+    """A table from CSV text. ``pandas`` isn't a dependency, so without it the standard
+    library reads the file and the values stay text; the table looks the same."""
+    try:
+        import pandas as pd
+    except ImportError:
+        pass
+    else:
+        return _process_dataframe_for_display(pd.read_csv(io.StringIO(text), sep=sep), title)
+
+    import csv
+    from html import escape
+
+    rows = [r for r in csv.reader(io.StringIO(text.lstrip("\ufeff")), delimiter=sep) if r]
+    if not rows:
+        raise ValueError("no columns to read")
+    columns, body = rows[0], rows[1:]
+    if any(len(r) > len(columns) for r in body):
+        raise ValueError("a row has more values than the header")
+    body = [r + [""] * (len(columns) - len(r)) for r in body]
+
+    def html(shown: list) -> str:
+        def line(cells: list, tag: str) -> str:
+            return "<tr>" + "".join(f"<{tag}>{escape(c)}</{tag}>" for c in cells) + "</tr>"
+
+        return ('<table border="1" class="dataframe dataframe-table"><thead>' + line(columns, "th")
+                + "</thead><tbody>" + "".join(line(r, "td") for r in shown) + "</tbody></table>")
+
+    out = io.StringIO()
+    csv.writer(out, lineterminator="\n").writerows([columns, *body])
+    return {
+        "type": "display_inline",
+        "display_type": "dataframe",
+        "title": title,
+        "data": {"html": html(body), "records": [dict(zip(columns, r)) for r in body],
+                 "columns": columns, "shape": [len(body), len(columns)]},
+        "preview": {"html": html(body[:10]), "rows_shown": min(10, len(body)),
+                    "total_rows": len(body), "columns": columns},
+        "downloadable": True,
+        "status": "success",
+        "error": None,
+        "csv": out.getvalue(),
+    }
 
 
 def _process_dataframe_for_display(df: Any, title: Optional[str]) -> Dict[str, Any]:

@@ -366,7 +366,11 @@ class FileManager:
                     fh.write(content)
             except FileExistsError:
                 continue
-            return {"path": self._rel(candidate), "name": candidate.name, "size": len(content)}
+            # In the caller's own style, like the path above (no slash added in front).
+            stored = self._rel(candidate)
+            if not path.startswith("/"):
+                stored = stored.lstrip("/")
+            return {"path": stored, "name": candidate.name, "size": len(content)}
         raise FileExistsError(f"Already exists: {path} (and {_MAX_UNIQUE_TRIES - 1} numbered copies)")
 
     def search(

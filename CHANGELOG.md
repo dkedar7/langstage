@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **An approval shows everything it asks** (gh #279). A graph's own
+  `interrupt({"question": "Refund?", "amount": 129.5})` was a blank box above Approve, in the
+  chat and on the Board. The question and every other value in the request are shown, and
+  `langstage chat` prints them too.
+- **One server per workspace** (gh #280). A second `langstage run` in the same folder ran the
+  first one's Board tasks again and fired its schedules twice. It now exits with a message;
+  pass a different `--workspace` to run two.
+- An approval with several actions opens at the first one, not scrolled to the last.
+- Ctrl+C on `langstage run` exits 0, as documented, without printing "Aborted!".
+- `display_inline` shows a CSV as a table without `pandas` installed.
+- Escape closes the Board's task window, unless you have typed something in it.
+- `POST /api/files/upload` with `unique=true` returns a renamed file's `path` in the style you
+  sent, without a slash added in front.
+
 ## 0.16.0 — 2026-12-29
 
 ### Changed
