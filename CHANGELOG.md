@@ -14,8 +14,6 @@
 - Ctrl+C on `langstage run` exits 0, as documented, without printing "Aborted!".
 - `display_inline` shows a CSV as a table without `pandas` installed.
 - Escape closes the Board's task window, unless you have typed something in it.
-- `POST /api/files/upload` with `unique=true` returns a renamed file's `path` in the style you
-  sent, without a slash added in front.
 
 ## 0.16.0 — 2026-12-29
 

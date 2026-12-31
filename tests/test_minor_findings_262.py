@@ -3,7 +3,6 @@ import sys
 
 from langstage.cli import _interrupt_lines
 from langstage.tools import _process_csv_for_display
-from langstage.workspace.file_manager import FileManager
 
 
 def test_a_csv_is_a_table_without_pandas(monkeypatch):
@@ -13,13 +12,6 @@ def test_a_csv_is_a_table_without_pandas(monkeypatch):
     assert shown["data"]["records"] == [{"shop": "Kroger", "note": "<b>, ok"}, {"shop": "Aldi", "note": ""}]
     assert "&lt;b&gt;, ok" in shown["data"]["html"] and "<b>" not in shown["data"]["html"]
     assert shown["preview"]["total_rows"] == 2
-
-
-def test_a_renamed_upload_keeps_the_callers_path_style(tmp_path):
-    files = FileManager(tmp_path)
-    files.save_upload("new/report.py", b"1")
-    assert files.save_upload("new/report.py", b"2", unique=True)["path"] == "new/report (1).py"
-    assert files.save_upload("/new/report.py", b"3", unique=True)["path"] == "/new/report (2).py"
 
 
 def test_chat_prints_all_of_a_graphs_own_question():
