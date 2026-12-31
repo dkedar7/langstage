@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.17.0 — 2026-12-31
 
 ### Fixed
 - **An approval shows everything it asks** (gh #279). A graph's own
@@ -14,6 +14,10 @@
 - Ctrl+C on `langstage run` exits 0, as documented, without printing "Aborted!".
 - `display_inline` shows a CSV as a table without `pandas` installed.
 - Escape closes the Board's task window, unless you have typed something in it.
+
+### Docs
+- The README starts with what LangStage is for and a complete agent to run; the family table
+  is further down.
 
 ## 0.16.0 — 2026-12-29
 
