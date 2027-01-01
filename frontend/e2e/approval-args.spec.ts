@@ -121,4 +121,16 @@ test.describe("what a request says besides its arguments (gh #279)", () => {
       details: { order: 'A-17' }
     });
   });
+
+  test('only the key used as the heading is left out (gh #283)', () => {
+    expect(requestText({ action: 'delete_customer', name: 'Acme Corp' }, 'delete_customer').details).toEqual({
+      name: 'Acme Corp'
+    });
+    expect(requestText({ question: 'Delete this record?', id: 4711 }, '').details).toEqual({ id: 4711 });
+    expect(requestText({ question: 'Open a ticket?', type: 'P1 outage' }, '').details).toEqual({
+      type: 'P1 outage'
+    });
+    // A LangChain tool call's own bookkeeping isn't the graph's.
+    expect(requestText({ name: 'send', args: {}, id: 'call_1', type: 'tool_call' }, 'send')).toEqual({ text: '' });
+  });
 });

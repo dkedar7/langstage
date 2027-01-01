@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.17.1 — 2027-01-01
+
+### Fixed
+- **An approval shows the name, id and type in a request too** (gh #283). 0.17.0 still hid them, so
+  `interrupt({"action": "delete_customer", "name": "Acme Corp"})` read as just "delete_customer",
+  in the chat, on the Board and in `langstage chat`. Only the value used as the heading is left
+  out now. A request that is a number or a list is shown as well.
+- **Edit opens with the values in the request** when it names an action but has no `args`. It
+  opened as `{}`. A question with nothing to edit has no **Edit** button.
+- **Parallel agents and approved sub-agent calls display correctly.** With langstage-core 1.1.3,
+  a sub-agent's approved tool call no longer gets a second card that never stops spinning, and
+  parallel agents' replies aren't mixed.
+
 ## 0.17.0 — 2026-12-31
 
 ### Fixed

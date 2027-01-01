@@ -20,3 +20,14 @@ def test_chat_prints_all_of_a_graphs_own_question():
         "allowed_decisions": ["approve", "reject"],
     })
     assert "  question: Refund?" in lines and "  amount: 129.5" in lines
+
+
+def test_only_the_heading_is_left_out():
+    """gh #283: "delete customer Acme Corp" read as just "delete_customer"."""
+    def shown(request):
+        return _interrupt_lines({"action_requests": [request]})[1:]
+
+    assert shown({"action": "delete_customer", "name": "Acme Corp"}) == ["  delete_customer", "    name: Acme Corp"]
+    assert shown({"question": "Delete this record?", "id": 4711}) == ["  question: Delete this record?", "  id: 4711"]
+    assert "  type: P1 outage" in shown({"question": "Open a ticket?", "type": "P1 outage"})
+    assert shown({"name": "send", "args": {}, "id": "call_1", "type": "tool_call"}) == ["  send"]

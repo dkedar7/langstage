@@ -1005,7 +1005,7 @@ wheels = [
 
 [[package]]
 name = "langstage"
-version = "0.17.0"
+version = "0.17.1"
 source = { editable = "." }
 dependencies = [
     { name = "aiosqlite" },
@@ -1050,8 +1050,8 @@ requires-dist = [
     { name = "langchain", specifier = ">=1.0" },
     { name = "langgraph", specifier = ">=1.0" },
     { name = "langgraph-checkpoint-sqlite", specifier = ">=2.0" },
-    { name = "langstage-core", extras = ["agui"], specifier = ">=1.1.2" },
-    { name = "langstage-core", extras = ["agui"], marker = "extra == 'agui'", specifier = ">=1.1.2" },
+    { name = "langstage-core", extras = ["agui"], specifier = ">=1.1.3" },
+    { name = "langstage-core", extras = ["agui"], marker = "extra == 'agui'", specifier = ">=1.1.3" },
     { name = "pydantic", specifier = ">=2.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },
     { name = "pytest-asyncio", marker = "extra == 'dev'", specifier = ">=0.24" },
@@ -1065,14 +1065,14 @@ provides-extras = ["deepagents", "agui", "dev"]
 
 [[package]]
 name = "langstage-core"
-version = "1.1.2"
+version = "1.1.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "langchain-core" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/11/15/f91f601e189efa376bb1f2e944fd8393c33ef2347c6e52c40940eb2c0740/langstage_core-1.1.2.tar.gz", hash = "sha256:87ace92327e1f6002b047aa489de9b0bf3fa6569cad00e596a0bb581a4fbe085", size = 517181, upload-time = "2026-12-31T13:19:58.862Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/56/23/a8616f3ff43b08cccf9c51025eaf8cb6deb54bcefe478ad26e15e7927d48/langstage_core-1.1.3.tar.gz", hash = "sha256:e43f6aa557d8501d921dbd3c56d12a320cdd6a3939a009236f8929a841b4ffd7", size = 519914, upload-time = "2027-01-01T13:24:59.928Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c0/dc/dab26870d28fd06b3d06ef370e7bd43f6d77905604c822e5baa256b0658d/langstage_core-1.1.2-py3-none-any.whl", hash = "sha256:effa02f49dba825afe35c9e8bb3e2ffaadc4d1c3ac4428934aa42ec9ceb08c22", size = 174151, upload-time = "2026-12-31T13:19:57.751Z" },
+    { url = "https://files.pythonhosted.org/packages/e9/22/35f28a22ef45796d980de37b88c9e4b4e607cc7647ddc9aee67e30fd809d/langstage_core-1.1.3-py3-none-any.whl", hash = "sha256:d614ecdcf7479777b1027f1fbc1efa03daed5c9622f0301863a64a2a0b93dcde", size = 175079, upload-time = "2027-01-01T13:25:01.105Z" },
 ]
 
 [package.optional-dependencies]

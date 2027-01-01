@@ -78,9 +78,10 @@ export function jsonEdit(args: unknown): ArgsEdit {
   return { mode: "json", text: json(args ?? {}) };
 }
 
+/** The keys an action's name can be under, in the order they are read. */
+export const NAME_KEYS = ["tool", "action", "name"] as const;
 const DESCRIBED_KEYS = new Set([
-  "tool", "action", "name", "args", "description", "type", "id", "tool_call_id",
-  "interrupt_id", "allowed_decisions", "review_configs",
+  "args", "description", "tool_call_id", "interrupt_id", "allowed_decisions", "review_configs",
 ]);
 const QUESTION_KEYS = ["question", "message", "prompt", "title"];
 
@@ -88,12 +89,21 @@ const QUESTION_KEYS = ["question", "message", "prompt", "title"];
  * What a request says besides its name and arguments. A graph's own
  * `interrupt({"question": "Refund?", "amount": 129.5})` names no action, so without this
  * its approval was a blank box above Approve (gh #279). `question` reads as the text;
- * `details` is every other value, for a named action too.
+ * `details` is every other value, for a named action too: in `{"action": "delete_customer",
+ * "name": "Acme Corp"}` only `action` is the heading, and the name must still show (gh #283).
  */
 export function requestText(action: object, name: string): { text: string; details?: Args } {
   const request = action as Args;
+  const heading = NAME_KEYS.find((key) => request[key] != null);
+  const toolCall = request.type === "tool_call"; // LangChain's own marks, not the graph's
   const details = Object.fromEntries(
-    Object.entries(request).filter(([key]) => !DESCRIBED_KEYS.has(key))
+    Object.entries(request).filter(
+      ([key, value]) =>
+        !DESCRIBED_KEYS.has(key) &&
+        key !== heading &&
+        !((NAME_KEYS as readonly string[]).includes(key) && value == null) &&
+        !(toolCall && (key === "type" || key === "id"))
+    )
   );
   let text = "";
   if (typeof request.description === "string") text = shownDescription(request.description, name);
