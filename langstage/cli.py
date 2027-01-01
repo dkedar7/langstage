@@ -686,8 +686,7 @@ def _indented(text, prefix: str) -> str:
 
 # What `_interrupt_lines` prints on its own, or that only the machinery reads.
 _REQUEST_KEYS = frozenset({
-    "tool", "action", "name", "description", "args", "type", "id", "tool_call_id",
-    "interrupt_id", "allowed_decisions", "review_configs",
+    "description", "args", "tool_call_id", "interrupt_id", "allowed_decisions", "review_configs",
 })
 
 
@@ -710,7 +709,14 @@ def _interrupt_lines(interrupt) -> list[str]:
         if not isinstance(request, dict):
             lines.append(_indented(request, "  "))
             continue
-        label = request.get("tool") or request.get("action") or request.get("name")
+        # Only the key used as the heading is left out below: in {"action": "delete_customer",
+        # "name": "Acme Corp"} the name is what is being approved (gh #283).
+        heading = next((k for k in ("tool", "action", "name") if request.get(k)), None)
+        label = request.get(heading) if heading else None
+        # ...and a second key that only repeats it.
+        hidden = _REQUEST_KEYS | {k for k in ("tool", "action", "name") if request.get(k) in (None, label)}
+        if request.get("type") == "tool_call":  # LangChain's own marks, not the graph's
+            hidden |= {"type", "id"}
         detail_prefix = "    " if label else "  "
         if label:
             lines.append(f"  {label}")
@@ -724,7 +730,7 @@ def _interrupt_lines(interrupt) -> list[str]:
         elif args is not None:
             lines.append(_indented(_json.dumps(args, default=str), detail_prefix))
         for key, value in request.items():
-            if key not in _REQUEST_KEYS and value is not None:
+            if key not in hidden and value is not None:
                 shown = value if isinstance(value, str) else _json.dumps(value, default=str)
                 lines.append(_indented(f"{key}: {shown}", detail_prefix))
     decisions = interrupt.get("allowed_decisions") or []

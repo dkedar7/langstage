@@ -23,8 +23,19 @@ interface InterruptPanelProps {
  * left the label blank for the other two (gh #195). A bare-string request has none.
  */
 function actionLabel(action: ActionRequest | string): string {
-  if (typeof action === "string") return "";
-  return action.tool ?? action.action ?? action.name ?? "";
+  if (!isRequest(action)) return "";
+  return String(action.tool ?? action.action ?? action.name ?? "");
+}
+
+/** A graph can `interrupt()` with any value: text, a number or a list names nothing. */
+function isRequest(action: unknown): action is ActionRequest {
+  return typeof action === "object" && action !== null && !Array.isArray(action);
+}
+
+/** What Edit opens: the arguments, or the values of a request that has none. */
+function editable(action: ActionRequest | string): unknown {
+  if (!isRequest(action)) return undefined;
+  return action.args ?? requestText(action, actionLabel(action)).details;
 }
 
 /**
@@ -129,14 +140,7 @@ function ApprovalSection({ interrupt, onRespond, disabled = false }: ApprovalSec
   const editing = Object.keys(edits).length > 0;
 
   const openEdit = (idx: number) => {
-    const action = interrupt.action_requests[idx];
-    const name = actionLabel(action);
-    // A request that names no action is edited as the values it shows.
-    const args =
-      typeof action !== "object"
-        ? undefined
-        : (action.args ?? (name ? undefined : requestText(action, name).details));
-    setEdits((prev) => ({ ...prev, [idx]: startEdit(args) }));
+    setEdits((prev) => ({ ...prev, [idx]: startEdit(editable(interrupt.action_requests[idx])) }));
   };
 
   const closeEdit = (idx: number) => {
@@ -176,7 +180,7 @@ function ApprovalSection({ interrupt, onRespond, disabled = false }: ApprovalSec
   };
 
   const canEdit = (action: ActionRequest | string) =>
-    allowed.has("edit") && typeof action === "object";
+    allowed.has("edit") && editable(action) !== undefined;
 
   const handleRejectAll = () => {
     if (hasActions) {
@@ -226,10 +230,10 @@ function ApprovalSection({ interrupt, onRespond, disabled = false }: ApprovalSec
                   )}
                 </div>
               )}
-              {typeof action === "string" ? (
-                // A bare `interrupt("...")` value: the text is the whole request.
+              {!isRequest(action) ? (
+                // A bare `interrupt("...")` value: it is the whole request.
                 <p className="text-sm text-[var(--color-text)] leading-relaxed whitespace-pre-wrap">
-                  {action}
+                  {typeof action === "string" ? action : JSON.stringify(action)}
                 </p>
               ) : (
                 <>
@@ -245,6 +249,7 @@ function ApprovalSection({ interrupt, onRespond, disabled = false }: ApprovalSec
                     </p>
                   )}
                   {idx in edits ? (
+                    <>
                     <ArgsEditor
                       edit={edits[idx]}
                       action={actionLabel(action) || `action ${idx + 1}`}
@@ -256,6 +261,10 @@ function ApprovalSection({ interrupt, onRespond, disabled = false }: ApprovalSec
                       onError={(error) => setEditErrors((prev) => ({ ...prev, [idx]: error }))}
                       onDiscard={() => closeEdit(idx)}
                     />
+                    {action.args != null && (
+                      <ArgsView args={requestText(action, actionLabel(action)).details} />
+                    )}
+                    </>
                   ) : (
                     <>
                       <ArgsView args={action.args} />
