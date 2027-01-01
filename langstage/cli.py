@@ -713,7 +713,8 @@ def _interrupt_lines(interrupt) -> list[str]:
         # "name": "Acme Corp"} the name is what is being approved (gh #283).
         heading = next((k for k in ("tool", "action", "name") if request.get(k)), None)
         label = request.get(heading) if heading else None
-        hidden = _REQUEST_KEYS | {heading}
+        # ...and a second key that only repeats it.
+        hidden = _REQUEST_KEYS | {k for k in ("tool", "action", "name") if request.get(k) in (None, label)}
         if request.get("type") == "tool_call":  # LangChain's own marks, not the graph's
             hidden |= {"type", "id"}
         detail_prefix = "    " if label else "  "

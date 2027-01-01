@@ -30,4 +30,5 @@ def test_only_the_heading_is_left_out():
     assert shown({"action": "delete_customer", "name": "Acme Corp"}) == ["  delete_customer", "    name: Acme Corp"]
     assert shown({"question": "Delete this record?", "id": 4711}) == ["  question: Delete this record?", "  id: 4711"]
     assert "  type: P1 outage" in shown({"question": "Open a ticket?", "type": "P1 outage"})
+    assert shown({"name": "ask_user", "action": "ask_user"}) == ["  ask_user"]
     assert shown({"name": "send", "args": {}, "id": "call_1", "type": "tool_call"}) == ["  send"]

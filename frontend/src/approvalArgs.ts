@@ -100,8 +100,9 @@ export function requestText(action: object, name: string): { text: string; detai
     Object.entries(request).filter(
       ([key, value]) =>
         !DESCRIBED_KEYS.has(key) &&
-        key !== heading &&
-        !((NAME_KEYS as readonly string[]).includes(key) && value == null) &&
+        // The heading, and a second key that only repeats it.
+        !((NAME_KEYS as readonly string[]).includes(key) &&
+          (value == null || (heading !== undefined && value === request[heading]))) &&
         !(toolCall && (key === "type" || key === "id"))
     )
   );

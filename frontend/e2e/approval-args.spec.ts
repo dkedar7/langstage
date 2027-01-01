@@ -130,6 +130,7 @@ test.describe("what a request says besides its arguments (gh #279)", () => {
     expect(requestText({ question: 'Open a ticket?', type: 'P1 outage' }, '').details).toEqual({
       type: 'P1 outage'
     });
+    expect(requestText({ name: 'ask_user', action: 'ask_user' }, 'ask_user')).toEqual({ text: '' });
     // A LangChain tool call's own bookkeeping isn't the graph's.
     expect(requestText({ name: 'send', args: {}, id: 'call_1', type: 'tool_call' }, 'send')).toEqual({ text: '' });
   });
