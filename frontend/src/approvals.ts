@@ -22,6 +22,20 @@ export function addApproval(
   return others.length ? { ...event, interrupts: [...others, event] } : event;
 }
 
+/**
+ * Whether a typed reason reaches the agent with Reject. An approval request does (the
+ * middleware's `review_configs`, or a payload with its own `allowed_decisions`); a plain
+ * `interrupt("Send it?")` just gets `False`.
+ */
+export function takesReason(interrupt: InterruptEventMsg): boolean {
+  return (
+    (interrupt.review_configs ?? []).length > 0 ||
+    interrupt.action_requests.some(
+      (r) => typeof r === "object" && r !== null && "allowed_decisions" in r
+    )
+  );
+}
+
 /** What an answered approval says while the others wait: "Approved", "Rejected"... */
 export function answerLabel(decisions: Decision[]): string {
   const types = new Set(decisions.map((d) => d.type));

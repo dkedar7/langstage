@@ -149,6 +149,9 @@ test.describe('langstage', () => {
 
     await answer.fill('Call me Ada');
     await expect(respond).toBeEnabled();
+    // Approve would drop the text, so it waits (gh #285).
+    await expect(page.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    await expect(page.getByRole('status').filter({ hasText: 'Respond sends your text' })).toBeVisible();
     await answer.press('Enter');
 
     // One respond decision per action request, carrying the typed answer.
@@ -212,7 +215,86 @@ test.describe('langstage', () => {
     await page.goto('/');
 
     await expect(page.getByText('What is your name?', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'The agent has a question' })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Your response' })).toBeVisible();
+  });
+
+  // gh #285: `reason` is whether a reject can carry the text to the agent.
+  for (const [name, request, configs, reason] of [
+    ['a plain question', 'How many people are coming?', [], false],
+    ['a payload with its own verbs', { question: 'Send it?', allowed_decisions: ['approve', 'reject', 'respond'] }, [], true],
+    ['a middleware approval', { name: 'send', args: {} }, [{ action_name: 'send' }], true]
+  ] as const) {
+    test(`typed text is never dropped: ${name}`, async ({ page }) => {
+      await page.route('**/api/stream*', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'text/event-stream',
+          body: sse([
+            { type: 'session_init', session_id: 'e2e-typed' },
+            {
+              type: 'interrupt',
+              action_requests: [request],
+              review_configs: configs,
+              allowed_decisions: ['approve', 'reject', 'respond']
+            }
+          ])
+        })
+      );
+      const posted: { decisions: unknown }[] = [];
+      await page.route('**/api/chat/interrupt', (route) => {
+        posted.push(route.request().postDataJSON());
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"ok"}' });
+      });
+      await page.goto('/');
+
+      const answer = page.getByRole('textbox', { name: 'Your response' });
+      const approve = page.getByRole('button', { name: 'Approve' });
+      const reject = page.getByRole('button', { name: 'Reject' });
+      await answer.fill('6');
+      await expect(approve).toBeDisabled();
+      if (reason) {
+        await reject.click();
+        await expect.poll(() => posted.length).toBe(1);
+        expect(posted[0].decisions).toEqual([{ type: 'reject', message: '6' }]);
+        return;
+      }
+      await expect(reject).toBeDisabled();
+      await answer.fill('');
+      await expect(reject).toBeEnabled();
+      await approve.click();
+      await expect.poll(() => posted.length).toBe(1);
+      expect(posted[0].decisions).toEqual([{ type: 'approve' }]);
+    });
+  }
+
+  test('an approval without respond still takes a reason', async ({ page }) => {
+    await page.route('**/api/stream*', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'text/event-stream',
+        body: sse([
+          { type: 'session_init', session_id: 'e2e-reason' },
+          {
+            type: 'interrupt',
+            action_requests: [{ name: 'send', args: { to: 'ap@acme.example' } }],
+            review_configs: [{ action_name: 'send', allowed_decisions: ['approve', 'reject'] }],
+            allowed_decisions: ['approve', 'reject']
+          }
+        ])
+      })
+    );
+    const posted: { decisions: unknown }[] = [];
+    await page.route('**/api/chat/interrupt', (route) => {
+      posted.push(route.request().postDataJSON());
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{"status":"ok"}' });
+    });
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Respond' })).toHaveCount(0);
+    await page.getByRole('textbox', { name: 'Reason for rejecting' }).fill('wrong address');
+    await page.getByRole('button', { name: 'Reject' }).click();
+    await expect.poll(() => posted.length).toBe(1);
+    expect(posted[0].decisions).toEqual([{ type: 'reject', message: 'wrong address' }]);
   });
 
   test('shows no respond control when respond is not allowed', async ({ page }) => {

@@ -6,7 +6,7 @@ import {
   Reply,
 } from "lucide-react";
 import type { ActionRequest, ApprovalAnswer, InterruptEventMsg, Decision } from "../types";
-import { answerLabel, pendingApprovals } from "../approvals";
+import { answerLabel, pendingApprovals, takesReason } from "../approvals";
 import { editedArgs, requestText, startEdit, type ArgsEdit } from "../approvalArgs";
 import { ArgsEditor, ArgsView } from "./ApprovalArgs";
 
@@ -138,6 +138,11 @@ function ApprovalSection({ interrupt, onRespond, disabled = false }: ApprovalSec
   );
   const hasActions = interrupt.action_requests.length > 0;
   const editing = Object.keys(edits).length > 0;
+  const canRespond = allowed.has("respond");
+  const canGiveReason = allowed.has("reject") && takesReason(interrupt);
+  // Typed text is never dropped: a button that can't send it waits until it is cleared
+  // (gh #285). Approve used to answer "How many people?" with True, whatever was typed.
+  const typed = response.trim();
 
   const openEdit = (idx: number) => {
     setEdits((prev) => ({ ...prev, [idx]: startEdit(editable(interrupt.action_requests[idx])) }));
@@ -183,23 +188,16 @@ function ApprovalSection({ interrupt, onRespond, disabled = false }: ApprovalSec
     allowed.has("edit") && editable(action) !== undefined;
 
   const handleRejectAll = () => {
-    if (hasActions) {
-      onRespond(interrupt.action_requests.map(() => ({ type: "reject" })));
-    } else {
-      onRespond([{ type: "reject" }]);
-    }
+    const reject: Decision = typed ? { type: "reject", message: typed } : { type: "reject" };
+    onRespond(hasActions ? interrupt.action_requests.map(() => reject) : [reject]);
   };
 
   // The agent asked a question (`respond` allowed): send the typed answer, one
   // decision per action request like Approve/Reject (gh #195).
   const handleRespond = () => {
-    const message = response.trim();
-    if (!message) return;
-    if (hasActions) {
-      onRespond(interrupt.action_requests.map(() => ({ type: "respond", message })));
-    } else {
-      onRespond([{ type: "respond", message }]);
-    }
+    if (!typed) return;
+    const answer: Decision = { type: "respond", message: typed };
+    onRespond(hasActions ? interrupt.action_requests.map(() => answer) : [answer]);
   };
 
   return (
@@ -287,41 +285,50 @@ function ApprovalSection({ interrupt, onRespond, disabled = false }: ApprovalSec
         )}
       </div>
 
-      {/* Free-text answer, when the agent asked a question */}
-      {allowed.has("respond") && (
+      {/* Free-text answer, when the agent asked a question, or the reason for a Reject */}
+      {(canRespond || canGiveReason) && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            handleRespond();
+            if (canRespond) handleRespond();
           }}
           className="flex gap-2"
         >
           <input
-            ref={responseBox}
+            ref={canRespond ? responseBox : undefined}
             type="text"
             value={response}
             onChange={(e) => setResponse(e.target.value)}
-            aria-label="Your response"
-            placeholder="Type your response..."
+            aria-label={canRespond ? "Your response" : "Reason for rejecting (optional)"}
+            placeholder={canRespond ? "Type your response..." : "Reason, if you reject"}
             disabled={disabled}
             className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-[var(--color-surface-3)] border border-[var(--color-border)] rounded focus:outline-none focus:border-[var(--color-text-muted)] text-[var(--color-text)] placeholder:text-[var(--color-text-muted)]"
           />
-          <button
-            type="submit"
-            disabled={disabled || !response.trim()}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[var(--color-text)] text-[var(--color-surface)] rounded hover:opacity-80 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <Reply size={12} />
-            Respond
-          </button>
+          {canRespond && (
+            <button
+              type="submit"
+              disabled={disabled || !typed}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[var(--color-text)] text-[var(--color-surface)] rounded hover:opacity-80 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <Reply size={12} />
+              Respond
+            </button>
+          )}
         </form>
+      )}
+      {typed && (
+        <p role="status" className="text-xs text-[var(--color-text-muted)]">
+          {canRespond && "Respond sends your text. "}
+          {canGiveReason && "Reject sends it as the reason. "}
+          To use {canGiveReason ? "Approve" : "the other buttons"}, clear it first.
+        </p>
       )}
 
       {/* Buttons */}
       <div className="flex justify-end gap-2">
         {allowed.has("reject") && (
           <button
-            disabled={disabled}
+            disabled={disabled || (!!typed && !canGiveReason)}
             onClick={handleRejectAll}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[var(--color-error)] border border-[var(--color-error)]/30 rounded hover:bg-[var(--color-error)] hover:text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
@@ -331,7 +338,7 @@ function ApprovalSection({ interrupt, onRespond, disabled = false }: ApprovalSec
         )}
         {allowed.has("approve") && (
           <button
-            disabled={disabled}
+            disabled={disabled || !!typed}
             onClick={handleApproveAll}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-[var(--color-text)] text-[var(--color-surface)] rounded hover:opacity-80 transition-opacity disabled:opacity-40 disabled:cursor-not-allowed"
           >
@@ -351,17 +358,27 @@ interface InterruptDialogProps {
 
 /** The chat's modal approval dialog: the {@link InterruptPanel} in an overlay. */
 export function InterruptDialog({ interrupt, onRespond }: InterruptDialogProps) {
-  const count = pendingApprovals(interrupt).reduce((n, a) => n + a.action_requests.length, 0);
+  const approvals = pendingApprovals(interrupt);
+  const count = approvals.reduce((n, a) => n + a.action_requests.length, 0);
+  // `interrupt("How many people?")`: nothing to approve, so don't point at Approve.
+  const question = approvals.every(
+    (a) =>
+      a.allowed_decisions?.includes("respond") &&
+      a.action_requests.length > 0 &&
+      a.action_requests.every((r) => !actionLabel(r))
+  );
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
       <div className="bg-[var(--color-surface)] rounded-lg shadow-xl border border-[var(--color-border)] max-w-2xl w-full max-h-[80vh] overflow-y-auto">
         {/* Header */}
         <div className="px-5 py-4 border-b border-[var(--color-border)]">
           <h3 className="text-sm font-semibold text-[var(--color-text)]">
-            Action Requires Approval
+            {question ? "The agent has a question" : "Action Requires Approval"}
           </h3>
           <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-            {count > 0
+            {question
+              ? "Answer it to continue"
+              : count > 0
               ? `The agent wants to perform the following action${count > 1 ? "s" : ""}`
               : "The agent needs your approval to continue"}
           </p>
