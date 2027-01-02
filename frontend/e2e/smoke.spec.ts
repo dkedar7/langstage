@@ -215,6 +215,7 @@ test.describe('langstage', () => {
     await page.goto('/');
 
     await expect(page.getByText('What is your name?', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'The agent has a question' })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Your response' })).toBeVisible();
   });
 

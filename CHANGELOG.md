@@ -10,6 +10,7 @@
 - **Reject passes on the reason you type** when the request is an approval: one from
   `HumanInTheLoopMiddleware`, or an `interrupt()` with its own `allowed_decisions`. Those requests
   have a box for it even when they don't allow an answer.
+- A graph's own question is titled "The agent has a question", not "Action Requires Approval".
 
 ## 0.17.1 — 2027-01-01
 

@@ -358,17 +358,27 @@ interface InterruptDialogProps {
 
 /** The chat's modal approval dialog: the {@link InterruptPanel} in an overlay. */
 export function InterruptDialog({ interrupt, onRespond }: InterruptDialogProps) {
-  const count = pendingApprovals(interrupt).reduce((n, a) => n + a.action_requests.length, 0);
+  const approvals = pendingApprovals(interrupt);
+  const count = approvals.reduce((n, a) => n + a.action_requests.length, 0);
+  // `interrupt("How many people?")`: nothing to approve, so don't point at Approve.
+  const question = approvals.every(
+    (a) =>
+      a.allowed_decisions?.includes("respond") &&
+      a.action_requests.length > 0 &&
+      a.action_requests.every((r) => !actionLabel(r))
+  );
   return (
     <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50 p-4 backdrop-blur-sm">
       <div className="bg-[var(--color-surface)] rounded-lg shadow-xl border border-[var(--color-border)] max-w-2xl w-full max-h-[80vh] overflow-y-auto">
         {/* Header */}
         <div className="px-5 py-4 border-b border-[var(--color-border)]">
           <h3 className="text-sm font-semibold text-[var(--color-text)]">
-            Action Requires Approval
+            {question ? "The agent has a question" : "Action Requires Approval"}
           </h3>
           <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-            {count > 0
+            {question
+              ? "Answer it to continue"
+              : count > 0
               ? `The agent wants to perform the following action${count > 1 ? "s" : ""}`
               : "The agent needs your approval to continue"}
           </p>
