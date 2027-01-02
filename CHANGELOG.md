@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.17.2 — 2027-01-02
+
+### Fixed
+- **An answer you type is never dropped** (gh #285). Typing `6` for "How many people are coming?"
+  and pressing **Approve** threw the text away and sent `True`, which booked a table for 1, in the
+  chat and on the Board. While there is text in the box, Approve now waits and a line says which
+  button sends it.
+- **Reject passes on the reason you type** when the request is an approval: one from
+  `HumanInTheLoopMiddleware`, or an `interrupt()` with its own `allowed_decisions`. Those requests
+  have a box for it even when they don't allow an answer.
+
 ## 0.17.1 — 2027-01-01
 
 ### Fixed
